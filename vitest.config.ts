@@ -8,6 +8,7 @@ export default defineConfig({
       "packages/react-email/tests/**/*.steps.ts",
       "packages/cloudflare/tests/**/*.steps.ts",
       "packages/resend/tests/**/*.steps.ts",
+      "packages/auth-basic/tests/**/*.steps.ts",
     ],
     exclude: ["**/node_modules/**", "dist", ".wrangler"],
     globals: true,

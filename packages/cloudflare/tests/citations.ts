@@ -22,6 +22,7 @@ const CITATIONS: Record<string, string> = {
   "src/imap-worker.ts": "Cloudflare WebSockets docs",
   "src/submit-object.ts": "Cloudflare Durable Objects hibernation docs",
   "migrations/0004_sent.sql": "RFC 6409 8",
+  "src/limiter-object.ts": "research 01a1a4c4",
 };
 
 /** The files of one folder with one extension, as paths from the package root. */

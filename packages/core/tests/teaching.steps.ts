@@ -2,13 +2,14 @@
 import { describeFeature } from "@amiceli/vitest-cucumber";
 import { expect } from "vite-plus/test";
 import { teaching as cloudflare } from "../../cloudflare/tests/citations.ts";
+import { teaching as authBasic } from "../../auth-basic/tests/citations.ts";
 import { teaching as resend } from "../../resend/tests/citations.ts";
 import { teaching as core } from "./citations.ts";
 import { feature, owns } from "./feature.ts";
 import type { Teaching } from "./teaching.ts";
 
 /** Every package the teaching step lists. A later package adds its citations.ts here. */
-const PACKAGES: Teaching[] = [core, cloudflare, resend];
+const PACKAGES: Teaching[] = [core, cloudflare, resend, authBasic];
 
 /** Each package's lines from one of its checks, prefixed with the package's name. */
 const named = (packages: Teaching[], check: (t: Teaching) => string[]): string[] =>

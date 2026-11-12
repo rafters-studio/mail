@@ -1,0 +1,55 @@
+{
+  "name": "@rafters/mail-auth-basic",
+  "version": "0.0.0",
+  "description": "A password list in a platform secret, a login contract suite and a limiter for @rafters/mail",
+  "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/auth-basic#readme",
+  "bugs": {
+    "url": "https://github.com/rafters-studio/mail/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rafters-studio/mail.git",
+    "directory": "packages/auth-basic"
+  },
+  "bin": {
+    "mail-auth-basic-entry": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/basic.js",
+    "./login": "./dist/login.js",
+    "./limited": "./dist/limited.js",
+    "./contract": "./dist/contract.js",
+    "./generate": "./dist/generate.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vp test run",
+    "test:workerd": "vp test run --config vitest.workerd.config.ts",
+    "test:watch": "vp test watch",
+    "test:coverage": "vp test run --coverage",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist coverage"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@amiceli/vitest-cucumber": "catalog:",
+    "@rafters/mail-cloudflare": "workspace:^",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
