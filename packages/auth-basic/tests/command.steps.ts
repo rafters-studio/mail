@@ -16,6 +16,7 @@ const FR050 = await feature("FR-MAIL-050");
 const run = promisify(execFile);
 const BIN = fileURLToPath(new URL("../dist/bin.js", import.meta.url));
 type Ran = { code: number; stdout: string; stderr: string; cwd: string };
+type Logged = Ran & { password: string; entry: unknown; mailbox: string | null };
 
 /** The command as a process in a new empty folder, from the build: run pnpm build first, as CI's Build step does. */
 async function command(args: string[]): Promise<Ran> {
@@ -51,30 +52,44 @@ describeFeature(
   ({ Scenario }) => {
     Scenario("The command generates a login that works", ({ Given, When, Then }) => {
       let args: string[];
-      let runs: Ran[];
+      let runs: Logged[];
 
       Given("mail-auth-basic-entry with a user and a mailbox", () => {
         args = ["alice", "box-a"];
       });
 
       When("it runs, twice", async () => {
-        runs = [await command(args), await command(args), await direct(args)];
+        runs = [];
+        for (const r of [await command(args), await command(args), await direct(args)]) {
+          // Each run's entry and password log in through basicStrategy, as the Then checks.
+          const password = /^password: (.*)$/m.exec(r.stdout)?.[1] ?? "";
+          const parsed = entrySchema.safeParse(
+            JSON.parse(/^entry: (.*)$/m.exec(r.stdout)?.[1] ?? "null"),
+          );
+          const mailbox = parsed.success
+            ? await basicStrategy(() => JSON.stringify([parsed.data]))(
+                "alice",
+                binaryText(password),
+                "a",
+              )
+            : null;
+          runs.push({ ...r, password, entry: parsed.success ? parsed.data : null, mailbox });
+        }
       });
 
       Then(
         "it exits 0, the password is 64 lowercase hex characters and appears exactly once across stdout and stderr, the entry passes entrySchema with 100,000 iterations, no file is written in its working directory, that entry and password log in through basicStrategy, and the two runs give different passwords and salts",
-        async () => {
+        () => {
           const seen: { password: string; salt: string }[] = [];
           for (const r of runs) {
             expect(r.code).toBe(0);
-            const password = /^password: (.*)$/m.exec(r.stdout)?.[1] ?? "";
+            const { password } = r;
             expect(password).toMatch(/^[0-9a-f]{64}$/);
             expect((r.stdout + r.stderr).split(password)).toHaveLength(2);
-            const entry = entrySchema.parse(JSON.parse(/^entry: (.*)$/m.exec(r.stdout)?.[1] ?? ""));
+            const entry = entrySchema.parse(r.entry);
             expect(entry.iterations).toBe(100_000);
             if (r.cwd !== "") expect(readdirSync(r.cwd)).toEqual([]);
-            const login = basicStrategy(() => JSON.stringify([entry]));
-            expect(await login("alice", binaryText(password), "a")).toBe("box-a");
+            expect(r.mailbox).toBe("box-a");
             seen.push({ password, salt: entry.salt });
           }
           expect(seen[0]?.password).not.toBe(seen[1]?.password);

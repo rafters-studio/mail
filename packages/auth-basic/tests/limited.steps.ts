@@ -25,7 +25,8 @@ describeFeature(
   FR050,
   ({ Scenario }) => {
     Scenario("limited does what its limiter says", ({ Given, When, Then }) => {
-      let rejecting: LimiterPort[];
+      let takeRejects: LimiterPort;
+      let refundRejects: LimiterPort;
       let refusing: LimiterPort;
       let nullRefunds: number;
       let calls: number;
@@ -37,10 +38,8 @@ describeFeature(
           const boom = async (): Promise<never> => {
             throw new Error("limiter down");
           };
-          rejecting = [
-            { take: boom, refund: async () => undefined },
-            { take: async () => true, refund: boom },
-          ];
+          takeRejects = { take: boom, refund: async () => undefined };
+          refundRejects = { take: async () => true, refund: boom };
           refusing = { take: async () => false, refund: async () => undefined };
           calls = 0;
           nullRefunds = 0;
@@ -53,8 +52,8 @@ describeFeature(
         const counted: Login = async () => ((calls += 1), "box-a");
         const nulls: Login = async () => null;
         const rejected = [
-          await limited(() => rejecting[0]!, correct)("u", "p", "a").catch((e: unknown) => e),
-          await limited(() => rejecting[1]!, correct)("u", "p", "a").catch((e: unknown) => e),
+          await limited(() => takeRejects, correct)("u", "p", "a").catch((e: unknown) => e),
+          await limited(() => refundRejects, correct)("u", "p", "a").catch((e: unknown) => e),
         ];
         const refused = await limited(() => refusing, counted)("u", "p", "a");
         const watched: LimiterPort = {
@@ -86,6 +85,7 @@ describeFeature(
       let login: Login;
       let thrown: unknown[];
       let mailbox: string | null;
+      let wrongReached: number;
 
       Given("limited around a login that throws on 30 attempts in a row from one address", () => {
         limiter = memoryLimiter();
@@ -107,6 +107,10 @@ describeFeature(
           thrown.push(await login("u", "right", "a").catch((e: unknown) => e));
         failing = false;
         mailbox = await login("u", "right", "a");
+        // The And's wrong passwords, sent from that address after the correct one.
+        reached = 0;
+        for (let i = 0; i < 30; i += 1) await login("u", "wrong", "a");
+        wrongReached = reached;
       });
 
       Then("each of the 30 rejects with what the login threw, never null", () => {
@@ -118,10 +122,8 @@ describeFeature(
         expect(mailbox).toBe("box-a");
       });
 
-      And("wrong passwords from that address still reach the login at most 10 times", async () => {
-        reached = 0;
-        for (let i = 0; i < 30; i += 1) await login("u", "wrong", "a");
-        expect(reached).toBeLessThanOrEqual(10);
+      And("wrong passwords from that address still reach the login at most 10 times", () => {
+        expect(wrongReached).toBeLessThanOrEqual(10);
       });
     });
   },
