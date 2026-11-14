@@ -18,7 +18,7 @@
     {
       "binding": "MAIL_DB",
       "database_name": "mail-example",
-      "database_id": "REPLACE_ME",
+      "database_id": "27c81e42-d581-4d82-98d6-5941e5456c62",
       "migrations_dir": "node_modules/@rafters/mail-cloudflare/migrations",
     },
   ],
