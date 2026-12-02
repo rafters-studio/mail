@@ -1,0 +1,13 @@
+{
+  "name": "receive-fixture",
+  "main": "receive-worker.js",
+  "compatibility_date": "2026-10-01",
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "receive-fixture",
+      "database_id": "00000000-0000-7000-8000-000000000200",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MAIL_BLOBS", "bucket_name": "receive-fixture" }],
+}

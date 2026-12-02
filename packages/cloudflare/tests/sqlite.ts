@@ -1,14 +1,16 @@
-// The send log's migration on node:sqlite as a D1Like, the way the ports meet D1 (FR-MAIL-031).
+// The migrations on node:sqlite as a D1Like, the way the ports meet D1 (FR-MAIL-017, FR-MAIL-031).
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { D1Like } from "../src/index.ts";
 
-const MIGRATION = readFileSync(new URL("../migrations/0002_sending.sql", import.meta.url), "utf8");
+const migration = (name: string) =>
+  readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8");
 
-/** A fresh database with the sending tables, and the D1Like over it. */
-export function sendingDb() {
+/** A fresh database with one migration applied, foreign keys on as D1 has them, and the D1Like over it. */
+function database(name: string) {
   const db = new DatabaseSync(":memory:");
-  db.exec(MIGRATION);
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec(migration(name));
   const d1: D1Like = {
     prepare: (sql) => ({
       bind: (...values) => ({
@@ -32,4 +34,33 @@ export function sendingDb() {
       .all()
       .map((row) => ({ ...row }));
   return { db, d1, rows };
+}
+
+/** The sending tables. */
+export const sendingDb = () => database("0002_sending");
+
+// The seed directory of reference 01a19a9e.
+const SEED = `
+INSERT INTO mailboxes (id) VALUES ('mbx-sean'), ('mbx-ops'), ('mbx-lists'), ('mbx-support');
+INSERT INTO domains (name, postmaster, catch_all, masking) VALUES
+  ('rafters.studio', 'mbx-ops', NULL, 1),
+  ('xn--exempl-gva.fr', 'mbx-ops', 'mbx-sean', 0);
+INSERT INTO addresses (local, domain, mailbox, enabled, mask_shown, mask_label, mask_created_at) VALUES
+  ('sean', 'rafters.studio', 'mbx-sean', 1, NULL, NULL, NULL),
+  ('silvius', 'rafters.studio', 'mbx-sean', 1, NULL, NULL, NULL),
+  ('sean+lists', 'rafters.studio', 'mbx-lists', 1, NULL, NULL, NULL),
+  ('support', 'rafters.studio', 'mbx-support', 1, NULL, NULL, NULL),
+  ('quietotter4821', 'rafters.studio', 'mbx-sean', 0, 'quiet.otter.4821', 'bike shop', '2026-03-01T09:00:00.000Z');
+`;
+
+/** The receiving tables with the seed directory, and a Map as the bucket. */
+export function receivingDb() {
+  const world = database("0001_receiving");
+  world.db.exec(SEED);
+  const blobs = new Map<string, Uint8Array>();
+  const env = {
+    MAIL_DB: world.d1,
+    MAIL_BLOBS: { put: async (key: string, bytes: Uint8Array) => blobs.set(key, bytes) },
+  };
+  return { ...world, blobs, env, seed: SEED };
 }

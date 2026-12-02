@@ -1,0 +1,18 @@
+{
+  "name": "sending-fixture",
+  "main": "sending-worker.js",
+  "compatibility_date": "2026-10-01",
+  // The key is base64 of "the fixture's webhook key", as Svix writes a secret.
+  "vars": { "RESEND_WEBHOOK_SECRET": "whsec_dGhlIGZpeHR1cmUncyB3ZWJob29rIGtleQ==" },
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "sending-fixture",
+      "database_id": "00000000-0000-7000-8000-000000000201",
+    },
+  ],
+  "queues": {
+    "producers": [{ "binding": "EVENTS", "queue": "sending-fixture-events" }],
+    "consumers": [{ "queue": "sending-fixture-events", "max_batch_timeout": 0 }],
+  },
+}
