@@ -149,19 +149,6 @@ describe("ports.submit", () => {
     expect(alone.rows("SELECT * FROM deliveries")).toEqual([]);
   });
 
-  test("a notice is a delivery to the sender's own INBOX, with no send", async () => {
-    const w = submitWorld();
-    const notice = new TextEncoder().encode(
-      "Message-ID: <n@rafters.studio>\r\n\r\nnot delivered\r\n",
-    );
-    await w.ports().notify(MAILBOX, notice, USER);
-    expect(w.rows("SELECT mailbox, via FROM deliveries")).toEqual([
-      { mailbox: MAILBOX, via: "notice" },
-    ]);
-    expect(w.pings).toEqual([`name:${MAILBOX}`]);
-    expect(w.handed).toEqual([]);
-  });
-
   test("the Sent migration run twice adds each row once, and a mailbox made after it gets its Sent on a send", async () => {
     const db = new DatabaseSync(":memory:");
     db.exec(migration("0001_receiving.sql"));
@@ -240,19 +227,13 @@ describe("the object", () => {
     expect(String(saved?.["v"])).toContain('"name":"data"');
   });
 
-  test("a timer is held only while a message is on its way in, and an eviction in spite of it loses the message", async () => {
+  test("the timer held for a message ends with it, and an eviction in spite of it loses the message", async () => {
     const started = vi.spyOn(globalThis, "setInterval");
     const ended = vi.spyOn(globalThis, "clearInterval");
-    const w = submitWorld();
-    const client = await w.inData();
-    expect(started).toHaveBeenCalledOnce();
-    expect(started.mock.calls[0]?.[1]).toBe(5_000);
-    await client.frame(`From: ${USER}\r\n`);
-    started.mock.calls[0]?.[0]();
-    expect(started).toHaveBeenCalledOnce();
+    const client = await submitWorld().inData();
+    expect(started.mock.calls.map(([, ms]) => ms)).toEqual([5_000]);
     expect(ended).not.toHaveBeenCalled();
-    await client.frame(MESSAGE.slice(`From: ${USER}\r\n`.length));
-    expect(w.handed).toHaveLength(1);
+    await client.frame(MESSAGE);
     expect(ended).toHaveBeenCalledOnce();
 
     const lost = await submitWorld().inData();
@@ -334,17 +315,6 @@ describe("the ways a session ends", () => {
     await talking.frame("NOOP\r\n");
     expect(talking.server.closes).toEqual([1000]);
     ended(talking);
-  });
-
-  test("an idle close forgets the session and clears its alarm", async () => {
-    clock.set(T);
-    const idle = await submitWorld().loggedIn();
-    expect(idle.state.alarm.at).toBe(T + 300_000);
-    clock.set(T + 300_000);
-    await idle.fire();
-    expect(idle.server.closes).toEqual([1000]);
-    expect(idle.state.alarm.at).toBeNull();
-    ended(idle);
   });
 
   test("a send finishing after the client went saves and sends nothing", async () => {

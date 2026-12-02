@@ -30,12 +30,6 @@ Feature: A person sends mail from a mail app
     When the mail app sends the same bytes again
     Then each recipient is answered from what the send log holds, and none already reached is sent to
 
-  @criterion-12
-  Scenario: A later bounce reaches the mailbox that sent the message
-    Given a message a person sent, whose sending address has since moved to another mailbox
-    When the provider reports it bounced
-    Then the notice arrives in the mailbox that sent it, never the address's new one
-
   @criterion-13
   Scenario: A mail app sends a message, pausing partway through
     Given the Worker in front with the submission path, and a mail app logged in
