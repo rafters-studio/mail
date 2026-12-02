@@ -62,6 +62,26 @@ export default {
       );
       return Response.json({ reached: seen.reached, hashes: work });
     }
+    if (url.pathname === "/fixture/race/mixed") {
+      const address = fresh();
+      const correct = counting();
+      const wrong = counting();
+      const right = limited(limiterFor, correct.login);
+      const bad = limited(limiterFor, wrong.login);
+      // Three loops of each kind, each awaiting its logins in turn, so the two kinds interleave.
+      const loops = (count, attempt) =>
+        Array.from({ length: 3 }, async () => {
+          for (let i = 0; i < count / 3; i += 1) await attempt();
+        });
+      await Promise.all([
+        ...loops(Number(q.get("correct")), () => right("alice", env.FIXTURE_PASSWORD, address)),
+        ...loops(Number(q.get("wrong")), () => bad("alice", "not-the-password", address)),
+      ]);
+      return Response.json({
+        correctReached: correct.seen.reached,
+        wrongReached: wrong.seen.reached,
+      });
+    }
     if (url.pathname === "/fixture/burn") {
       const guarded = limited(limiterFor, basic);
       for (let i = 0; i < 10; i += 1) await guarded("alice", password, q.get("address") ?? "");

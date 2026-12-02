@@ -35,3 +35,9 @@ Feature: Prebuilt login for mail sessions
     Given an address whose 10 attempts in this window were wrong
     When a mail app at that address logs in with the correct password three times
     Then each is answered NO [AUTHENTICATIONFAILED], and the third is followed by "* BYE too many failed logins"
+
+  @criterion-8
+  Scenario: Correct logins do not buy a guesser more tries
+    Given the prebuilt login behind the limiter on local workerd
+    When correct and wrong logins arrive together from one address
+    Then no more than 10 wrong logins reach the password check in the window

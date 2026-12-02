@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { afterAll, beforeAll, expect } from "vite-plus/test";
+import { z } from "zod";
 import { makeEntry } from "../../src/generate.ts";
 import type { Entry } from "../../src/login.ts";
 import {
@@ -17,6 +18,7 @@ type Client = Awaited<ReturnType<typeof client>>;
 
 // The local trace store keeps each request's URL, so no route is ever sent the entry's password.
 const WRONG = "not-the-password";
+const racedSchema = z.object({ correctReached: z.number(), wrongReached: z.number() });
 
 let worker: Fixture;
 let password: string;
@@ -25,6 +27,8 @@ beforeAll(async () => {
   ({ password, entry } = await makeEntry("alice", "box-basic"));
   worker = await startFixture(new URL("./fixture/wrangler.jsonc", import.meta.url), {
     MAIL_LOGINS: { type: "plain_text", value: JSON.stringify([entry]) },
+    // The fixture holds the password itself, so no route is sent it.
+    FIXTURE_PASSWORD: { type: "plain_text", value: password },
   });
 });
 afterAll(async () => {
@@ -205,5 +209,23 @@ describeFeature(feature, ({ Scenario }) => {
         );
       },
     );
+  });
+
+  Scenario("Correct logins do not buy a guesser more tries", ({ Given, When, Then }) => {
+    let race: string;
+    let raced: { correctReached: number; wrongReached: number };
+
+    Given("the prebuilt login behind the limiter on local workerd", () => {
+      race = "/fixture/race/mixed?correct=120&wrong=120";
+    });
+
+    When("correct and wrong logins arrive together from one address", async () => {
+      raced = racedSchema.parse(await route(worker, race));
+    });
+
+    Then("no more than 10 wrong logins reach the password check in the window", () => {
+      expect(raced.correctReached).toBeGreaterThan(0);
+      expect(raced.wrongReached).toBeLessThanOrEqual(10);
+    });
   });
 });
