@@ -59,6 +59,24 @@ export function text(written: Written): string {
   return Buffer.from(written.bytes).toString("latin1");
 }
 
+/** A header field of a written message, unfolded, or undefined when it is not written. */
+export function header(written: Written, name: string): string | undefined {
+  const [head = ""] = text(written).split("\r\n\r\n");
+  const fields = head.replaceAll("\r\n ", " ").split("\r\n");
+  return fields.find((f) => f.startsWith(`${name}: `))?.slice(name.length + 2);
+}
+
+/** Fails unless every line is at most 78 characters, ends in CRLF and is 7-bit. */
+export function expectWithin78(message: string): void {
+  expect(message.endsWith("\r\n")).toBe(true);
+  for (const line of message.slice(0, -2).split("\r\n")) {
+    expect(line).not.toMatch(/[\r\n]/);
+    expect(line.length, line).toBeLessThanOrEqual(78);
+    // oxlint-disable-next-line no-control-regex -- 7-bit means every code point below 0x80
+    expect(line).toMatch(/^[\x00-\x7f]*$/);
+  }
+}
+
 /** Fails unless writing is refused with this code, field and message, having drawn no entropy. */
 export function expectRefused(
   write: (mail: Mail) => unknown,
