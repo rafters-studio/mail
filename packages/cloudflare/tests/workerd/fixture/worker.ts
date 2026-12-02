@@ -1,4 +1,4 @@
-// A test fixture on local workerd. It counts constructor runs, so an eviction can be seen.
+// A test fixture on local workerd: the real objects, with what a test needs to name, mark and count them.
 import { EmailMessage } from "cloudflare:email";
 import { DurableObject, env } from "cloudflare:workers";
 import { imapObjects, imapWorker, submitObject } from "../../../src/index.ts";
@@ -14,42 +14,66 @@ const Submit = submitObject(
   (from, to, raw) => new EmailMessage(from, to, raw),
   login,
 );
-// Constructor runs are counted in D1, not in module scope (research 01a1ae1d: tests must not rely on module
-// scope across eviction) and not in the session's own SQLite, which a revoked session deletes.
-const counted = (kind, ctx) =>
-  ctx.blockConcurrencyWhile(() =>
-    env.MAIL_DB.batch([
-      env.MAIL_DB.prepare(
-        "CREATE TABLE IF NOT EXISTS fixture_ctor (k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
-      ),
-      env.MAIL_DB.prepare(
-        "INSERT INTO fixture_ctor (k, n) VALUES (?, 1) ON CONFLICT (k) DO UPDATE SET n = n + 1",
-      ).bind(`${kind}:${ctx.id.toString()}`),
-    ]),
-  );
+// Counts are kept in D1, not in module scope (research 01a1ae1d: tests must not rely on module scope
+// across eviction) and not in the session's own SQLite, which a revoked session deletes.
+const count = (key) =>
+  env.MAIL_DB.batch([
+    env.MAIL_DB.prepare(
+      "CREATE TABLE IF NOT EXISTS fixture_count (k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    ),
+    env.MAIL_DB.prepare(
+      "INSERT INTO fixture_count (k, n) VALUES (?, 1) ON CONFLICT (k) DO UPDATE SET n = n + 1",
+    ).bind(key),
+  ]);
+/** A constructor run, so the test can name each session object and evict it. */
+const constructed = (kind, ctx) =>
+  ctx.blockConcurrencyWhile(() => count(`${kind}:${ctx.id.toString()}`));
+/** What the test marked: a mailbox that rejects registrations, or a session that never answers. */
+const marked = async (key) => (await env.FIXTURE_LOGINS.get(key)) !== null;
+
 export class ImapSession extends objects.ImapSession {
+  #id;
   constructor(ctx, e) {
     super(ctx, e);
-    counted("imap", ctx);
+    this.#id = ctx.id.toString();
+    constructed("imap", ctx);
+  }
+  /** A session marked silent counts the revoke that reached it and never answers. */
+  async revoked() {
+    if (!(await marked(`silent:${this.#id}`))) return super.revoked();
+    await count(`told:${this.#id}`);
+    return new Promise(() => {});
   }
 }
 export class SubmitSession extends Submit {
   constructor(ctx, e) {
-    super(ctx, e);
-    counted("submit", ctx);
+    // The binding counts each message it is handed, so the test can see that none was.
+    const EMAIL = {
+      send: async (message) => {
+        await count("handed");
+        return e.EMAIL.send(message);
+      },
+    };
+    super(ctx, { ...e, EMAIL });
+    constructed("submit", ctx);
   }
 }
 export class ImapMailbox extends objects.ImapMailbox {
-  #sql;
+  #id;
   constructor(ctx, e) {
     super(ctx, e);
-    this.#sql = ctx.storage.sql;
+    this.#id = ctx.id.toString();
   }
-  /** For the test alone: the names both tables hold. */
-  names() {
-    return ["sessions", "submit_sessions"].flatMap((table) =>
-      [...this.#sql.exec(`SELECT name FROM ${table}`)].map((row) => String(row.name)),
-    );
+  async #refuse() {
+    if (await marked(`reject:${this.#id}`)) throw new Error("fixture: registration rejected");
+  }
+  async register(session) {
+    await this.#refuse();
+    return super.register(session);
+  }
+  async registerSubmission(session) {
+    await this.#refuse();
+    return super.registerSubmission(session);
   }
 }
 
@@ -65,10 +89,8 @@ function deliveryId() {
   return `${t.slice(0, 8)}-${t.slice(8)}-7${r.slice(0, 3)}-8${r.slice(3, 6)}-${r.slice(6, 18)}`;
 }
 
+/** One delivery recorded for a mailbox, as receiving records it. */
 async function seed(mailbox) {
-  await env.MAIL_DB.exec(
-    "CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, blob TEXT NOT NULL, mailbox TEXT NOT NULL, mail_from TEXT, rcpt_to TEXT NOT NULL, received_at TEXT NOT NULL, via TEXT NOT NULL, UNIQUE (blob, mailbox))",
-  );
   await env.MAIL_BLOBS.put("fixture-blob", MESSAGE);
   await env.MAIL_DB.prepare(
     "INSERT OR IGNORE INTO deliveries (id, blob, mailbox, mail_from, rcpt_to, received_at, via) VALUES (?, 'fixture-blob', ?, 'a@example.com', 'b@example.com', ?, 'fixture')",
@@ -89,23 +111,47 @@ export default {
         q.get("user"),
         JSON.stringify({ password: q.get("password"), mailbox: q.get("mailbox") }),
       );
+      // The delivery log a mailbox pulls from, the directory row a submission's MAIL FROM is checked
+      // against, and the send log, without which no message could reach the binding.
+      const [local, domain] = q.get("user").split("@");
+      await env.MAIL_DB.batch([
+        env.MAIL_DB.prepare(
+          "CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, blob TEXT NOT NULL, mailbox TEXT NOT NULL, mail_from TEXT, rcpt_to TEXT NOT NULL, received_at TEXT NOT NULL, via TEXT NOT NULL, UNIQUE (blob, mailbox))",
+        ),
+        env.MAIL_DB.prepare(
+          "CREATE TABLE IF NOT EXISTS addresses (local TEXT NOT NULL, domain TEXT NOT NULL, mailbox TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, mask_shown TEXT, mask_label TEXT, mask_created_at TEXT, PRIMARY KEY (local, domain))",
+        ),
+        env.MAIL_DB.prepare(
+          "CREATE TABLE IF NOT EXISTS submissions (hold_key TEXT PRIMARY KEY, mailbox TEXT NOT NULL, message_id TEXT NOT NULL, subject TEXT NOT NULL, blob TEXT NOT NULL, created_at TEXT NOT NULL)",
+        ),
+        env.MAIL_DB.prepare(
+          "CREATE TABLE IF NOT EXISTS sends (message_id TEXT NOT NULL, recipient TEXT NOT NULL, mail_from TEXT NOT NULL, provider TEXT NOT NULL, state TEXT NOT NULL, final INTEGER, stage TEXT, code INTEGER, text TEXT, provider_id TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (message_id, recipient))",
+        ),
+        env.MAIL_DB.prepare(
+          "INSERT OR IGNORE INTO addresses (local, domain, mailbox) VALUES (?, ?, ?)",
+        ).bind(local, domain, q.get("mailbox")),
+      ]);
       return Response.json(true);
     }
-    if (url.pathname === "/fixture/seed") {
+    if (url.pathname === "/fixture/arrive") {
       await seed(q.get("mailbox"));
+      await mailbox(q.get("mailbox")).ping();
+      return Response.json(true);
+    }
+    if (url.pathname === "/fixture/mark") {
+      const id = q.has("mailbox") ? env.IMAP_MAILBOX.idFromName(q.get("mailbox")) : q.get("id");
+      await env.FIXTURE_LOGINS.put(`${q.get("as")}:${id.toString()}`, "1");
       return Response.json(true);
     }
     if (url.pathname === "/fixture/stats") {
       await env.MAIL_DB.exec(
-        "CREATE TABLE IF NOT EXISTS fixture_ctor (k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS fixture_count (k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
       );
-      const { results } = await env.MAIL_DB.prepare("SELECT k, n FROM fixture_ctor").all();
+      const { results } = await env.MAIL_DB.prepare("SELECT k, n FROM fixture_count").all();
       return Response.json(Object.fromEntries(results.map((row) => [row.k, row.n])));
     }
     if (url.pathname === "/fixture/revoke")
       return Response.json(await mailbox(q.get("mailbox")).revoke());
-    if (url.pathname === "/fixture/names")
-      return Response.json(await mailbox(q.get("mailbox")).names());
     if (url.pathname === "/fixture/evict") {
       const namespace = q.get("kind") === "submit" ? env.SUBMIT_SESSION : env.IMAP_SESSION;
       await evict(namespace.get(namespace.idFromString(q.get("id"))));
