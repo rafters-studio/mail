@@ -5,7 +5,7 @@ import { z } from "zod";
 import { readMessage } from "../../src/read/index.ts";
 import type { Outcome } from "../../src/send/index.ts";
 import { createSubmission, type SubmitSession } from "../../src/submit/index.ts";
-import { GOLDENS, HOST, PASSWORD, PLAIN, USER } from "./goldens.ts";
+import { GOLDENS, HOST, PLAIN, USER } from "./goldens.ts";
 import { answerTo, fakePorts, logIn, say, send, sentText, session } from "./harness.ts";
 
 // The real reader, watched, so the header bound can say it was never called.
