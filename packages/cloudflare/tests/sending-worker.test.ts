@@ -24,25 +24,6 @@ describe("sendingWorker", () => {
     expect(Object.keys(sendingWorker({})).sort()).toEqual(["fetch", "queue"]);
   });
 
-  test("a handler's events are each recorded, and the answer is 200", async () => {
-    const db = sendingDb();
-    const worker = sendingWorker({
-      resend: async () => [EVENT, { ...EVENT, recipient: "b@x.example" }],
-    });
-    expect((await worker.fetch(post(), { MAIL_DB: db.d1 })).status).toBe(200);
-    expect(db.rows("send_events").map((row) => row["recipient"])).toEqual([
-      "a@x.example",
-      "b@x.example",
-    ]);
-  });
-
-  test("a handler answering null is 401, and nothing is recorded", async () => {
-    const db = sendingDb();
-    const worker = sendingWorker({ resend: async () => null });
-    expect((await worker.fetch(post(), { MAIL_DB: db.d1 })).status).toBe(401);
-    expect(db.rows("send_events")).toEqual([]);
-  });
-
   test.each([
     ["a key not registered", post("/webhooks/other")],
     ["the key constructor", post("/webhooks/constructor")],

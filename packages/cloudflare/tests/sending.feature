@@ -11,3 +11,9 @@ Feature: Mail is received and sent
     Given the send log holding a recipient as unknown
     When whoever runs mail runs the release statement for that recipient, and the message is sent again
     Then that recipient is reached
+
+  @criterion-12
+  Scenario: A later bounce reaches the mailbox that sent the message
+    Given a message a person sent, whose sending address has since moved to another mailbox
+    When the provider reports it bounced
+    Then the notice arrives in the mailbox that sent it, never the address's new one

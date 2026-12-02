@@ -78,13 +78,6 @@ describe("a later bounce", () => {
     expect(notices(w)).toEqual(NOTICE);
   });
 
-  test("an address since moved to another mailbox does not move the notice", async () => {
-    const w = await sent();
-    w.db.exec("UPDATE addresses SET mailbox = 'mbx-other'");
-    await hear(bound(w), BOUNCE);
-    expect(notices(w)).toEqual(NOTICE);
-  });
-
   test("mail not from an app, and an event that is no failure, tell nobody", async () => {
     const w = submitWorld();
     w.db

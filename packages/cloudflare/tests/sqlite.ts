@@ -53,14 +53,34 @@ INSERT INTO addresses (local, domain, mailbox, enabled, mask_shown, mask_label, 
   ('quietotter4821', 'rafters.studio', 'mbx-sean', 0, 'quiet.otter.4821', 'bike shop', '2026-03-01T09:00:00.000Z');
 `;
 
-/** The receiving tables with the seed directory, and a Map as the bucket. */
+/** The receiving tables, empty. */
+export const receivingTables = () => database("0001_receiving");
+
+/** A mailbox namespace that records each ping by the name it was reached by, throwing when told to. */
+function mailboxes(fail = false) {
+  const pinged: unknown[] = [];
+  const ns = {
+    idFromName: (name: string) => name,
+    idFromString: () => "by-string",
+    newUniqueId: () => "unique",
+    get: (id: unknown) => ({
+      ping: async () => {
+        pinged.push(id);
+        if (fail) throw new Error("no answer");
+      },
+    }),
+  };
+  return { ns, pinged };
+}
+
+/** The receiving tables with the seed directory, a Map as the bucket, and mailbox namespaces to bind. */
 export function receivingDb() {
-  const world = database("0001_receiving");
+  const world = receivingTables();
   world.db.exec(SEED);
   const blobs = new Map<string, Uint8Array>();
   const env = {
     MAIL_DB: world.d1,
     MAIL_BLOBS: { put: async (key: string, bytes: Uint8Array) => blobs.set(key, bytes) },
   };
-  return { ...world, blobs, env, seed: SEED };
+  return { ...world, blobs, env, mailboxes };
 }

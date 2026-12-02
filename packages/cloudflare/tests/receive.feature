@@ -29,3 +29,9 @@ Feature: Mail is received and sent
     Given the receiving migration applied
     When the operator inserts a domain with no postmaster, and an address with a shown form and no label
     Then both inserts are refused
+
+  @criterion-11
+  Scenario: Receiving announces new mail to the mailbox it accepted for
+    Given the receiving Worker with the mailbox object bound
+    When the provider hands it a message accepted for a mailbox
+    Then that mailbox is told

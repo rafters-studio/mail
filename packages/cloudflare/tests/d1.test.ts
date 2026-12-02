@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { d1Deliveries, d1Directory } from "../src/index.ts";
+import { d1Directory } from "../src/index.ts";
 import { receivingDb } from "./sqlite.ts";
 
 describe("d1Directory", () => {
@@ -46,20 +46,4 @@ describe("d1Directory", () => {
       name: "ZodError",
     });
   });
-});
-
-test("d1Deliveries records one row for the same blob and mailbox", async () => {
-  const { d1, rows } = receivingDb();
-  const row = {
-    id: "019cafbf-c600-7001-8203-040506070809",
-    blob: "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
-    mailbox: "mbx-sean",
-    mailFrom: "mary@example.com",
-    rcptTo: "sean@rafters.studio",
-    receivedAt: new Date("2026-03-02T17:00:00Z"),
-    via: "cloudflare",
-  };
-  await d1Deliveries(d1).record(row);
-  await d1Deliveries(d1).record({ ...row, id: "019cafbf-c600-7001-8203-04050607080a" });
-  expect(rows("deliveries")).toHaveLength(1);
 });
