@@ -2,6 +2,7 @@
 // its exact bytes, its line rules, its refusals and its envelope.
 import { describe, expect, test } from "vite-plus/test";
 import {
+  box,
   CASE_NAMES,
   expectRefused,
   expectWithin78,
@@ -14,7 +15,6 @@ import { john, mary, sean } from "../fixtures/people.ts";
 
 const doc = [{ p: ["Hello."] }];
 const lines = (message: string) => message.split("\r\n");
-const box = (local: string, domain: string) => ({ addr: { local, domain } });
 
 describe("the bytes written", () => {
   test.each(CASE_NAMES)(

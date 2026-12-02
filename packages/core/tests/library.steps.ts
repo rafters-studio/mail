@@ -14,18 +14,10 @@ import { createRandom, now } from "./env.ts";
 import masked from "./fixtures/masked.json" with { type: "json" };
 import { parent } from "./fixtures/parents.ts";
 import { jane, john, mary, sean } from "./fixtures/people.ts";
-import { encode, FIXTURES } from "./fixtures/read.ts";
+import { bytes, encode, FIXTURES } from "./fixtures/read.ts";
 
 /** What postal-mime, mailparser and Python's email package each read back. */
 type Reads = Awaited<ReturnType<typeof readBack>>;
-
-/** The bytes of one reading fixture. */
-function bytes(name: string): Uint8Array {
-  return new Uint8Array(readFileSync(new URL(`${name}.eml`, FIXTURES)));
-}
-
-/** One reading fixture, read with readMessage. */
-const read = (name: string): Read => readMessage(bytes(name));
 
 /** The names of a read's fields, in order. */
 const names = (r: Read) => r.fields.map((f) => f.name);
@@ -143,14 +135,15 @@ describeFeature(feature, ({ Scenario }) => {
       "a5-oddities",
       "m6-garbage-address",
     ];
+    let stored: Uint8Array[];
     let reads: Read[];
 
     Given("the reading fixtures with mailboxes, groups, obsolete forms and comments", () => {
-      // read takes each fixture by name.
+      stored = fixtures.map(bytes);
     });
 
     When("the developer reads each with readMessage", () => {
-      reads = fixtures.map(read);
+      reads = stored.map((message) => readMessage(message));
     });
 
     Then(
@@ -211,14 +204,15 @@ describeFeature(feature, ({ Scenario }) => {
 
   Scenario("A developer reads a message's identifiers", ({ Given, When, Then }) => {
     const fixtures = ["a2-3-reply", "a6.3-obs-ws", "a5-oddities", "r4-one-each"];
+    let stored: Uint8Array[];
     let reads: Read[];
 
     Given("the reading fixtures with Message-ID, In-Reply-To and References", () => {
-      // read takes each fixture by name.
+      stored = fixtures.map(bytes);
     });
 
     When("the developer reads each with readMessage", () => {
-      reads = fixtures.map(read);
+      reads = stored.map((message) => readMessage(message));
     });
 
     Then(
@@ -245,14 +239,15 @@ describeFeature(feature, ({ Scenario }) => {
 
   Scenario("A developer reads a message's date", ({ Given, When, Then }) => {
     const fixtures = ["a1.1-simple", "a5-oddities", "a6.2-obs-date", "a6.3-obs-ws", "m5-feb30"];
+    let stored: Uint8Array[];
     let reads: Read[];
 
     Given("the reading fixtures with current, obsolete and impossible dates", () => {
-      // read takes each fixture by name.
+      stored = fixtures.map(bytes);
     });
 
     When("the developer reads each with readMessage", () => {
-      reads = fixtures.map(read);
+      reads = stored.map((message) => readMessage(message));
     });
 
     Then(
@@ -366,7 +361,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     Then(
-      "every part is where Python email finds it, with the same type, bytes and decoded text, and the deep message is read without throwing",
+      "every part is where the recorded output of Python email places it, with the same type, bytes and decoded text, and the deep message is read without throwing",
       () => {
         expect(goldens.map(([name]) => name)).toHaveLength(6);
         expect(found).toEqual(
@@ -694,7 +689,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     Then(
-      "each reader shows the original's header block and words unquoted, reads its attachment, and finds the original attached byte for byte",
+      "each reader shows the original's header block and words unquoted, and reads its attachment, and the written message holds the original attached byte for byte",
       () => {
         const block = [
           "---------- Forwarded message ---------",

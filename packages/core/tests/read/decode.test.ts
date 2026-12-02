@@ -1,5 +1,4 @@
 // Decoding a part's text and a header's encoded words (RFC 2045 6, RFC 2047).
-import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import {
   binary,
@@ -9,9 +8,7 @@ import {
   section,
   transferDecode,
 } from "../../src/read/index.ts";
-import { FIXTURES } from "../fixtures/read.ts";
-
-const bytes = (name: string) => new Uint8Array(readFileSync(new URL(`${name}.eml`, FIXTURES)));
+import { bytes } from "../fixtures/read.ts";
 
 test("a base64 part decodes to its bytes", () => {
   const message = bytes("attachment");
@@ -36,13 +33,13 @@ test('quoted-printable keeps an "=" that is no escape, and an unknown charset de
 
 test("encoded words decode, join, and leave what does not decode", () => {
   expect(decodeWords(readMessage(bytes("r7-decode")).subject ?? "")).toBe(
-    "café ok ✔ =?nosuch?Q?x?=",
+    "café ok \u2714 =?nosuch?Q?x?=",
   );
 });
 
 test("a folded subject in another script decodes to the subject written", () => {
   // U+2615 is written as an escape: the repo keeps emoji out of its source.
   expect(decodeWords(readMessage(bytes("intl")).subject ?? "")).toBe(
-    "Café ☕ meeting — 日本語の件名が長いので折り返しが必要です and a little more English to force folding",
+    "Café \u2615 meeting — 日本語の件名が長いので折り返しが必要です and a little more English to force folding",
   );
 });

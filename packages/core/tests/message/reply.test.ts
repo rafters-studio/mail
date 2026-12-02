@@ -1,11 +1,10 @@
 // A reply's threading, subject and copies (RFC 5322 3.6.3 to 3.6.5), beyond what the scenarios show.
 import { expect, test } from "vite-plus/test";
 import type { Mail } from "../../src/message/index.ts";
-import { header, testMail } from "../cases.ts";
+import { box, header, testMail } from "../cases.ts";
 import { john, mary } from "../fixtures/people.ts";
 
 const doc = [{ p: ["Hello."] }];
-const box = (local: string, domain: string) => ({ addr: { local, domain } });
 
 /** Mary's reply to a parent, to all or not. */
 function reply(parent: Parameters<Mail["replyTo"]>[0], all = false) {

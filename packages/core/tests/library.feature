@@ -34,7 +34,7 @@ Feature: A developer reads and writes mail with the library
   Scenario: A developer reads a message's parts
     Given the six writer goldens and a message nested 5,000 deep
     When the developer reads each with readMessage and decodes its parts
-    Then every part is where Python email finds it, with the same type, bytes and decoded text, and the deep message is read without throwing
+    Then every part is where the recorded output of Python email places it, with the same type, bytes and decoded text, and the deep message is read without throwing
 
   @criterion-7
   Scenario: A developer writes a message and every reader reads it back
@@ -88,7 +88,7 @@ Feature: A developer reads and writes mail with the library
   Scenario: A forward shows the original in full
     Given the parent a2-1 with an attachment
     When a developer forwards it with forward, attaching the original
-    Then each reader shows the original's header block and words unquoted, reads its attachment, and finds the original attached byte for byte
+    Then each reader shows the original's header block and words unquoted, and reads its attachment, and the written message holds the original attached byte for byte
 
   @criterion-17
   Scenario: A developer makes masked addresses

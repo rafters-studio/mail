@@ -1,10 +1,8 @@
 // What a caller asks of a part (RFC 2045 5.1, RFC 9051 6.4.5, 7.5.2).
-import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import { bodyLines, contentType, partFields, readMessage, section } from "../../src/read/index.ts";
-import { FIXTURES } from "../fixtures/read.ts";
+import { bytes } from "../fixtures/read.ts";
 
-const bytes = (name: string) => new Uint8Array(readFileSync(new URL(`${name}.eml`, FIXTURES)));
 const attachment = bytes("attachment");
 const allHeader = bytes("r9-all-header");
 const { root } = readMessage(attachment);

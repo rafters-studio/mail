@@ -2,12 +2,11 @@
 // beyond what the scenario shows.
 import { expect, test } from "vite-plus/test";
 import type { Mail } from "../../src/message/index.ts";
-import { expectRefused, header, testMail, text } from "../cases.ts";
+import { box, expectRefused, header, testMail, text } from "../cases.ts";
 import { parent } from "../fixtures/parents.ts";
 import { jane, john, mary } from "../fixtures/people.ts";
 
 const doc = [{ p: ["Hello."] }];
-const box = (local: string, domain: string) => ({ addr: { local, domain } });
 
 /** Mary's forward of a parent to jane. */
 function forward(original: Parameters<Mail["forward"]>[0]) {

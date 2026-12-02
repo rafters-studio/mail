@@ -59,6 +59,11 @@ export function text(written: Written): string {
   return Buffer.from(written.bytes).toString("latin1");
 }
 
+/** A mailbox with no name, from its address. */
+export function box(local: string, domain: string) {
+  return { addr: { local, domain } };
+}
+
 /** A header field of a written message, unfolded, or undefined when it is not written. */
 export function header(written: Written, name: string): string | undefined {
   const [head = ""] = text(written).split("\r\n\r\n");
