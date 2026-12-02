@@ -1,4 +1,4 @@
-Feature: Revoking a mailbox ends every session logged in to it
+Feature: Whoever runs mail revokes a mailbox
 
   @criterion-1
   Scenario: Whoever runs mail revokes a mailbox

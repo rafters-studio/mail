@@ -75,6 +75,18 @@ describe("revoke", () => {
     expect(fresh.map((client) => client.server.closes)).toEqual([[], []]);
   });
 
+  it("clears the hold timer of a session partway through a message", async () => {
+    const w = submitWorld();
+    const cleared = vi.spyOn(globalThis, "clearInterval");
+    const client = await w.inData();
+    await client.frame(`From: ${USER}\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\npart\r\n`);
+    cleared.mockClear();
+
+    await client.conn.object.revoked();
+
+    expect(cleared).toHaveBeenCalledTimes(1);
+  });
+
   it("does not recall a message already handed to the binding", async () => {
     const w = submitWorld();
     const client = await w.inData();
@@ -99,6 +111,30 @@ describe("revoke", () => {
     expect(client.text().endsWith("421 Credential revoked\r\n")).toBe(true);
     expect(client.text().length).toBe(after.text);
     expect(client.own.slice(after.own)).toEqual([]);
+    expect(readState(client.state.mem.sql).size).toBe(0);
+  });
+});
+
+describe("a registration that fails", () => {
+  it("closes the IMAP session with 1011 and deletes its state", async () => {
+    const w = world();
+    w.swap.mailbox = { register: () => Promise.reject(new Error("refused")) };
+    const client = await w.connect();
+
+    await client.frame(LOGIN);
+
+    expect(client.server.closes).toEqual([1011]);
+    expect(readState(client.state.mem.sql).size).toBe(0);
+  });
+
+  it("closes the submission session with 1011 and deletes its state", async () => {
+    const w = submitWorld();
+    w.swap.mailbox = { registerSubmission: () => Promise.reject(new Error("refused")) };
+    const client = await w.connect();
+
+    await client.frame(`AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`);
+
+    expect(client.server.closes).toEqual([1011]);
     expect(readState(client.state.mem.sql).size).toBe(0);
   });
 });
