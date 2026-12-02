@@ -38,17 +38,16 @@ const hex = (bytes: number) =>
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
-/** A person: an email, an app password and a mailbox, kept by the verify call and the directory. */
+/** An address no earlier run used, since the limiter's counts outlive a run in the fixture's stored state. */
+const freshAddress = (): string => [...crypto.getRandomValues(new Uint8Array(4))].join(".");
+
+/** A person: an email, which is their mailbox, and an app password kept by the verify call. */
 async function person(send = false) {
   const email = `${hex(4)}@fixture.test`;
   const password = `pw-${hex(8)}`;
-  const mailbox = `box-${hex(4)}`;
-  await route(
-    worker,
-    `/fixture/put?email=${email}&password=${password}&mailbox=${mailbox}&send=${send ? 1 : 0}`,
-  );
-  await route(worker, `/fixture/seed?mailbox=${mailbox}`);
-  return { email, password, mailbox };
+  await route(worker, `/fixture/put?email=${email}&password=${password}&send=${send ? 1 : 0}`);
+  await route(worker, `/fixture/seed?mailbox=${email}`);
+  return { email, password };
 }
 
 /** Sends one tagged line and waits for its tagged answer, giving the text that came in for it. */
@@ -91,7 +90,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When("their mail app logs in over IMAP with their address and that password", async () => {
-      answers = await mailApp("198.51.100.30", [
+      answers = await mailApp(freshAddress(), [
         `LOGIN ${who.email} ${who.password}`,
         "SELECT INBOX",
         "FETCH 1 (RFC822)",
@@ -121,7 +120,7 @@ describeFeature(feature, ({ Scenario }) => {
         answers = [];
         for (const user of [who.email, `${hex(4)}@nobody.test`]) {
           const before = await reads();
-          const [answer] = await mailApp("198.51.100.31", [`LOGIN ${user} ${WRONG}`]);
+          const [answer] = await mailApp(freshAddress(), [`LOGIN ${user} ${WRONG}`]);
           answers.push({
             line: /^t1 .*$/m.exec(answer ?? "")?.[0],
             reads: (await reads()) - before,
@@ -152,7 +151,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When("their mail app logs in to submission with it", async () => {
-      c = await client(worker, "/submit", "198.51.100.32");
+      c = await client(worker, "/submit", freshAddress());
       await sayLine(c, "EHLO x", "250 AUTH");
       answer = await sayLine(c, `AUTH PLAIN ${btoa(`\0${who.email}\0${who.password}`)}`, "535 ");
     });
@@ -170,13 +169,13 @@ describeFeature(feature, ({ Scenario }) => {
 
     Given("a person's mail app logged in with an app password", async () => {
       who = await person();
-      const [first] = await mailApp("198.51.100.33", [`LOGIN ${who.email} ${who.password}`]);
+      const [first] = await mailApp(freshAddress(), [`LOGIN ${who.email} ${who.password}`]);
       expect(first).toMatch(/^t1 OK /m);
     });
 
     When("the person revokes that password, and the app logs in again", async () => {
       await route(worker, `/fixture/revoke?email=${who.email}`);
-      answers = await mailApp("198.51.100.33", [`LOGIN ${who.email} ${who.password}`]);
+      answers = await mailApp(freshAddress(), [`LOGIN ${who.email} ${who.password}`]);
     });
 
     Then("the login is refused", () => {
@@ -198,7 +197,8 @@ describeFeature(feature, ({ Scenario }) => {
       When(
         "one address sends 10 wrong logins, and a mail app logs in correctly 50 times, one after another",
         async () => {
-          const address = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
+          const address = freshAddress();
+          const own = freshAddress();
           const guess = async (count: number): Promise<number> =>
             reachedOf(
               await route(
@@ -209,9 +209,7 @@ describeFeature(feature, ({ Scenario }) => {
           guessed = { first: await guess(10), eleventh: await guess(1) };
           answers = [];
           for (let i = 0; i < 50; i += 1) {
-            answers.push(
-              ...(await mailApp("198.51.100.34", [`LOGIN ${who.email} ${who.password}`])),
-            );
+            answers.push(...(await mailApp(own, [`LOGIN ${who.email} ${who.password}`])));
           }
         },
       );
@@ -238,7 +236,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When("a mail app logs in", async () => {
-      c = await client(worker, "/imap", "198.51.100.35");
+      c = await client(worker, "/imap", freshAddress());
       c.send(`t1 LOGIN ${who.email} ${who.password}\r\n`);
       code = await c.closed;
       await route(worker, "/fixture/down?on=0");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { appPasswordLogin, type MailboxOf, type VerifyApi } from "../src/app-password.ts";
-import { fakeApi, type Key, Refused } from "./fake-api.ts";
+import { appPasswordLogin, type VerifyApi } from "../src/app-password.ts";
+import { fakeApi, type Key } from "./fake-api.ts";
 
 const READ = { imap: ["connect"] };
 const SEND = { smtp: ["send"] };
@@ -11,12 +11,11 @@ const key = (over: Partial<Key> = {}): Key => ({
   permissions: { ...READ, ...SEND },
   ...over,
 });
-const boxes: MailboxOf = async ({ email }) => (email === "alice@example.test" ? "box-a" : null);
 
 describe("appPasswordLogin", () => {
-  it("gives the account's mailbox for a key that holds the permission", async () => {
-    const login = appPasswordLogin(fakeApi([key()]), "mail.test", boxes, READ);
-    expect(await login("alice@example.test", "s3cret", "a")).toBe("box-a");
+  it("gives the verified user's email as the mailbox for a key that holds the permission", async () => {
+    const login = appPasswordLogin(fakeApi([key()]), "mail.test", READ);
+    expect(await login("alice@example.test", "s3cret", "a")).toBe("alice@example.test");
   });
 
   it("folds the case of the user and sends the host over https", async () => {
@@ -30,7 +29,7 @@ describe("appPasswordLogin", () => {
         };
       },
     };
-    await appPasswordLogin(api, "mail.test", boxes, READ)("Alice@Example.test", "pw", "a");
+    await appPasswordLogin(api, "mail.test", READ)("Alice@Example.test", "pw", "a");
     expect(seen).toEqual([
       {
         body: { email: "alice@example.test", password: "pw" },
@@ -41,14 +40,14 @@ describe("appPasswordLogin", () => {
 
   it("gives null for a key that lacks the permission, after one verify call", async () => {
     const api = fakeApi([key({ permissions: READ })]);
-    const send = appPasswordLogin(api, "mail.test", boxes, SEND);
+    const send = appPasswordLogin(api, "mail.test", SEND);
     expect(await send("alice@example.test", "s3cret", "a")).toBeNull();
     expect(api.calls()).toBe(1);
   });
 
   it("gives null for a key that holds only some of the actions needed", async () => {
     const api = fakeApi([key({ permissions: { imap: ["connect"] } })]);
-    const both = appPasswordLogin(api, "mail.test", boxes, { imap: ["connect", "idle"] });
+    const both = appPasswordLogin(api, "mail.test", { imap: ["connect", "idle"] });
     expect(await both("alice@example.test", "s3cret", "a")).toBeNull();
   });
 
@@ -58,16 +57,9 @@ describe("appPasswordLogin", () => {
         throw Object.assign(new Error("refused"), { body: { code: "INVALID_APP_PASSWORD" } });
       },
     };
-    expect(await appPasswordLogin(byBody, "h", boxes, READ)("a@b.c", "p", "a")).toBeNull();
+    expect(await appPasswordLogin(byBody, "h", READ)("a@b.c", "p", "a")).toBeNull();
     const api = fakeApi([key()]);
-    expect(
-      await appPasswordLogin(api, "h", boxes, READ)("alice@example.test", "no", "a"),
-    ).toBeNull();
-  });
-
-  it("gives null when the account has no mailbox", async () => {
-    const login = appPasswordLogin(fakeApi([key({ email: "zed@example.test" })]), "h", boxes, READ);
-    expect(await login("zed@example.test", "s3cret", "a")).toBeNull();
+    expect(await appPasswordLogin(api, "h", READ)("alice@example.test", "no", "a")).toBeNull();
   });
 
   it("rejects for a throw that is not a refusal, whatever it is", async () => {
@@ -77,9 +69,7 @@ describe("appPasswordLogin", () => {
       },
     });
     const down = new Error("auth down");
-    await expect(appPasswordLogin(failing(down), "h", boxes, READ)("u", "p", "a")).rejects.toBe(
-      down,
-    );
+    await expect(appPasswordLogin(failing(down), "h", READ)("u", "p", "a")).rejects.toBe(down);
     for (const odd of [
       "text",
       null,
@@ -88,20 +78,7 @@ describe("appPasswordLogin", () => {
       { body: null },
       { body: {} },
     ]) {
-      await expect(appPasswordLogin(failing(odd), "h", boxes, READ)("u", "p", "a")).rejects.toBe(
-        odd,
-      );
+      await expect(appPasswordLogin(failing(odd), "h", READ)("u", "p", "a")).rejects.toBe(odd);
     }
-  });
-
-  it("rejects when the directory fails, and never carries the password", async () => {
-    const broken: MailboxOf = async () => {
-      throw new Error("directory down");
-    };
-    const login = appPasswordLogin(fakeApi([key()]), "h", broken, READ);
-    const error = await login("alice@example.test", "s3cret", "a").catch((e: unknown) => e);
-    expect(error).toEqual(new Error("directory down"));
-    expect(String(error)).not.toContain("s3cret");
-    expect(new Refused("Invalid app password").code).toBe("INVALID_APP_PASSWORD");
   });
 });

@@ -21,17 +21,12 @@ const keysOf = (seeds: Seed[]) =>
     password: s.password,
     permissions: READ,
   }));
-const mailboxFor =
-  (seeds: Seed[]) =>
-  async ({ email }: { email: string }) =>
-    seeds.find((s) => s.user.toLowerCase() === email)?.mailbox ?? null;
-
 describe("runContract", () => {
   it("passes every clause for the app-password strategy, counting verify calls", async () => {
     let api = fakeApi([]);
     const make: Make = async (seeds) => {
       api = fakeApi(keysOf(seeds));
-      return appPasswordLogin(api, "mail.test", mailboxFor(seeds), READ);
+      return appPasswordLogin(api, "mail.test", READ);
     };
     // The counter reads the api the strategy was made over, which `make` builds first.
     const count: Counter = (work) => verifies(api)(work);
@@ -46,7 +41,7 @@ describe("runContract", () => {
     let api = fakeApi([]);
     const make: Make = async (seeds) => {
       api = fakeApi(keysOf(seeds));
-      const inner = appPasswordLogin(api, "mail.test", mailboxFor(seeds), READ);
+      const inner = appPasswordLogin(api, "mail.test", READ);
       return async (user, password, address) => {
         const answer = await inner(user, password, address);
         if (user.includes("nobody")) await inner(user, password, address);
@@ -84,7 +79,7 @@ describe("runContract", () => {
 
   it("fails the wrong-password clause when the counter sees no work", async () => {
     const table: Make = async (seeds) => async (user, password) =>
-      seeds.find((s) => s.user === user && s.password === password)?.mailbox ?? null;
+      seeds.find((s) => s.user === user && s.password === password)?.user ?? null;
     const results = await runContract(table, async (work) => ({ value: await work(), work: 0 }));
     expect(results[2]).toMatchObject({ ok: false, detail: "the counter saw no work, work 0" });
   });

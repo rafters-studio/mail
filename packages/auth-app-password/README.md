@@ -1,6 +1,6 @@
 # @rafters/mail-auth-app-password
 
-App-password login for `@rafters/mail`, a login contract suite any strategy can run, and a limiter that wraps any login. The package holds no credential: it takes better-auth's verify call and mail's directory as ports.
+App-password login for `@rafters/mail`, a login contract suite any strategy can run, and a limiter that wraps any login. The package holds no credential: it takes better-auth's verify call as a port; the mailbox is the verified user's email.
 
 ## Wiring
 
@@ -13,15 +13,15 @@ import { limited } from "@rafters/mail-auth-app-password/limited";
 export const LoginLimiter = limiterObject(DurableObject);
 const limiterFor = (address: string) =>
   env.LOGIN_LIMITER.get(env.LOGIN_LIMITER.idFromName(address));
-const imapLogin = appPasswordLogin(verifyApi, host, mailboxOf, { imap: ["connect"] });
-const submitLogin = appPasswordLogin(verifyApi, host, mailboxOf, { smtp: ["send"] });
+const imapLogin = appPasswordLogin(verifyApi, host, { imap: ["connect"] });
+const submitLogin = appPasswordLogin(verifyApi, host, { smtp: ["send"] });
 export const { ImapSession, ImapMailbox } = imapObjects(
   DurableObject,
   limited(limiterFor, imapLogin),
 );
 ```
 
-Make one login per protocol; each needs the permission its protocol names. A wrong password, an unknown address, a key without the permission and an account with no mailbox all give null after one verify call. A verify call that throws anything but `INVALID_APP_PASSWORD` makes the login reject.
+Make one login per protocol; each needs the permission its protocol names. A wrong password, an unknown address and a key without the permission all give null after one verify call. A verify call that throws anything but `INVALID_APP_PASSWORD` makes the login reject.
 
 ## The limit
 
@@ -29,4 +29,4 @@ Make one login per protocol; each needs the permission its protocol names. A wro
 
 ## Other strategies
 
-`runContract` from `@rafters/mail-auth-app-password/contract` runs the contract on any strategy. It takes `make(seeds)`, a login built from seeds (an email, a mailbox and a password), and `count(work)`, what the strategy did while `work` ran, in the strategy's own unit.
+`runContract` from `@rafters/mail-auth-app-password/contract` runs the contract on any strategy. It takes `make(seeds)`, a login built from seeds (an email, which is also its mailbox, and a password), and `count(work)`, what the strategy did while `work` ran, in the strategy's own unit.

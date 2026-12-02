@@ -35,9 +35,8 @@ const verifyApi = {
     };
   },
 };
-const mailboxOf = ({ email }) => env.FIXTURE_KEYS.get(`box:${email}`);
-const imapLogin = appPasswordLogin(verifyApi, "mail.test", mailboxOf, READ);
-const submitLogin = appPasswordLogin(verifyApi, "mail.test", mailboxOf, SEND);
+const imapLogin = appPasswordLogin(verifyApi, "mail.test", READ);
+const submitLogin = appPasswordLogin(verifyApi, "mail.test", SEND);
 
 // A clock a day ahead: no run reaches a window's end, so a count never resets mid-test (NFR-MAIL-004).
 export const LoginLimiter = limiterObject(DurableObject, { now: () => Date.now() + 86_400_000 });
@@ -91,7 +90,6 @@ export default {
           revoked: false,
         }),
       );
-      await env.FIXTURE_KEYS.put(`box:${email}`, q.get("mailbox"));
       return Response.json(true);
     }
     if (url.pathname === "/fixture/revoke") {

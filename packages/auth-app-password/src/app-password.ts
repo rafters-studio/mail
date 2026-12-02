@@ -1,4 +1,4 @@
-// An app-password login (research 01a1adec): verify through better-auth's endpoint, map the account to its mailbox.
+// An app-password login (research 01a1adec): verify through better-auth's endpoint; the mailbox is the verified user's email.
 import type { Login } from "./login.ts";
 
 /** What a key may do: resources, each with its actions, as platform-kit gives them. */
@@ -15,8 +15,6 @@ export type Verified = {
 };
 /** The server-only verify endpoint of better-auth's app-password plugin, as mail takes it. */
 export type VerifyApi = { verifyAppPassword(input: VerifyInput): Promise<Verified> };
-/** Mail's directory port: the mailbox an account's address opens, or null. */
-export type MailboxOf = (account: { id: string; email: string }) => Promise<string | null>;
 
 const REFUSED = "INVALID_APP_PASSWORD";
 
@@ -42,15 +40,10 @@ function allows(granted: Permissions, needed: Permissions): boolean {
 
 /**
  * Research 01a1adec: one verify call per attempt, whatever the answer. A refusal, a key without
- * `permission` and an account with no mailbox all give null; a failed call rejects. The deployer
+ * `permission` give null; a failed call rejects. The deployer
  * makes one login for IMAP and one for submission, each with the permission its protocol needs.
  */
-export function appPasswordLogin(
-  api: VerifyApi,
-  host: string,
-  mailboxOf: MailboxOf,
-  permission: Permissions,
-): Login {
+export function appPasswordLogin(api: VerifyApi, host: string, permission: Permissions): Login {
   return async (user, password) => {
     let verified: Verified;
     try {
@@ -63,6 +56,6 @@ export function appPasswordLogin(
       throw error;
     }
     if (!allows(verified.key.permissions, permission)) return null;
-    return mailboxOf(verified.user);
+    return verified.user.email;
   };
 }

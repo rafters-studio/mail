@@ -1,8 +1,8 @@
 // One contract any login answers (research 01a1a4c4): "15 of 15 on basic, RESP and local Cloudflare KV, plain and wrapped, in workerd". Its work rule is research 01a1adec's: an unknown user and a wrong password do the same work, by the strategy's own counter.
 import { hex, type Login } from "./login.ts";
 
-/** One user a strategy knows: its username (an email), its mailbox and the password that opens it. */
-export type Seed = { user: string; mailbox: string; password: string };
+/** One user a strategy knows: its username, an email that is also its mailbox, and the password that opens it. */
+export type Seed = { user: string; password: string };
 /** A strategy under test, built from seeds. */
 export type Make = (seeds: Seed[]) => Promise<Login>;
 /** Runs `work` and gives what the strategy did while it ran, in the strategy's own unit. */
@@ -20,10 +20,10 @@ export async function runContract(make: Make, count: Counter): Promise<ClauseRes
   const carol = `pässwörd-☃-${run}`;
   const dee = randomHex(32);
   const login = await make([
-    { user: u("alice"), mailbox: "box-a", password: alice },
-    { user: u("bob"), mailbox: "box-a", password: bob },
-    { user: u("carol"), mailbox: "box-c", password: carol },
-    { user: u("désirée"), mailbox: "box-d", password: dee },
+    { user: u("alice"), password: alice },
+    { user: u("bob"), password: bob },
+    { user: u("carol"), password: carol },
+    { user: u("désirée"), password: dee },
   ]);
   const results: ClauseResult[] = [];
   const is = async (
@@ -48,8 +48,8 @@ export async function runContract(make: Make, count: Counter): Promise<ClauseRes
     }
   };
   // The clauses, in this order, each with this name and these arguments.
-  await is("correct password gives the mailbox", u("alice"), alice, "box-a");
-  await is("second user on one mailbox gives that mailbox", u("bob"), bob, "box-a");
+  await is("correct password gives the mailbox", u("alice"), alice, u("alice"));
+  await is("second user gives their own mailbox", u("bob"), bob, u("bob"));
   const wrong = await is(
     "wrong password is null, and the counter sees its work",
     u("alice"),
@@ -67,8 +67,8 @@ export async function runContract(make: Make, count: Counter): Promise<ClauseRes
   await is("prefix of the password is null", u("alice"), alice.slice(0, -1), null);
   await is("empty password is null", u("alice"), "", null);
   await is("empty user is null", "", alice, null);
-  await is("non-ASCII password reaches the check as given", u("carol"), carol, "box-c");
-  await is("non-ASCII user", u("désirée"), dee, "box-d");
+  await is("non-ASCII password reaches the check as given", u("carol"), carol, u("carol"));
+  await is("non-ASCII user", u("désirée"), dee, u("désirée"));
   await is(
     "a user holding CRLF and a command is only a key",
     `${u("alice")}\r\nFLUSHALL\r\n`,
@@ -76,7 +76,7 @@ export async function runContract(make: Make, count: Counter): Promise<ClauseRes
     null,
   );
   await is("a user with a space is only a key", `${u("alice")} x`, alice, null);
-  await is("users are emails, so their case is folded", u("ALICE"), alice, "box-a");
-  await is("others still work after all that", u("alice"), alice, "box-a");
+  await is("users are emails, so their case is folded", u("ALICE"), alice, u("alice"));
+  await is("others still work after all that", u("alice"), alice, u("alice"));
   return results;
 }
