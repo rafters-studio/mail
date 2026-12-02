@@ -1,4 +1,4 @@
-Feature: A generated password from a platform secret logs in, under a limit, by a contract any strategy can run
+Feature: Prebuilt login for mail sessions
 
   @criterion-7
   Scenario: A developer checks a login strategy against the contract
