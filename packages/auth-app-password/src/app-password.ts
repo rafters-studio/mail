@@ -1,6 +1,4 @@
 // An app-password login (research 01a1adec): verify through better-auth's endpoint; the mailbox is the verified user's email.
-import type { Login } from "./login.ts";
-
 /** What a key may do: resources, each with its actions, as platform-kit gives them. */
 export type Permissions = Record<string, string[]>;
 /** The verify call's input: the person's email and the password, with the host the call is made on. */
@@ -43,7 +41,11 @@ function allows(granted: Permissions, needed: Permissions): boolean {
  * `permission` give null; a failed call rejects. The deployer
  * makes one login for IMAP and one for submission, each with the permission its protocol needs.
  */
-export function appPasswordLogin(api: VerifyApi, host: string, permission: Permissions): Login {
+export function appPasswordLogin(
+  api: VerifyApi,
+  host: string,
+  permission: Permissions,
+): (user: string, password: string) => Promise<string | null> {
   return async (user, password) => {
     let verified: Verified;
     try {

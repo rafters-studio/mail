@@ -15,7 +15,7 @@ const key = (over: Partial<Key> = {}): Key => ({
 describe("appPasswordLogin", () => {
   it("gives the verified user's email as the mailbox for a key that holds the permission", async () => {
     const login = appPasswordLogin(fakeApi([key()]), "mail.test", READ);
-    expect(await login("alice@example.test", "s3cret", "a")).toBe("alice@example.test");
+    expect(await login("alice@example.test", "s3cret")).toBe("alice@example.test");
   });
 
   it("folds the case of the user and sends the host over https", async () => {
@@ -29,7 +29,7 @@ describe("appPasswordLogin", () => {
         };
       },
     };
-    await appPasswordLogin(api, "mail.test", READ)("Alice@Example.test", "pw", "a");
+    await appPasswordLogin(api, "mail.test", READ)("Alice@Example.test", "pw");
     expect(seen).toEqual([
       {
         body: { email: "alice@example.test", password: "pw" },
@@ -41,14 +41,14 @@ describe("appPasswordLogin", () => {
   it("gives null for a key that lacks the permission, after one verify call", async () => {
     const api = fakeApi([key({ permissions: READ })]);
     const send = appPasswordLogin(api, "mail.test", SEND);
-    expect(await send("alice@example.test", "s3cret", "a")).toBeNull();
+    expect(await send("alice@example.test", "s3cret")).toBeNull();
     expect(api.calls()).toBe(1);
   });
 
   it("gives null for a key that holds only some of the actions needed", async () => {
     const api = fakeApi([key({ permissions: { imap: ["connect"] } })]);
     const both = appPasswordLogin(api, "mail.test", { imap: ["connect", "idle"] });
-    expect(await both("alice@example.test", "s3cret", "a")).toBeNull();
+    expect(await both("alice@example.test", "s3cret")).toBeNull();
   });
 
   it("gives null for a refusal, by its code or its body's code", async () => {
@@ -57,9 +57,9 @@ describe("appPasswordLogin", () => {
         throw Object.assign(new Error("refused"), { body: { code: "INVALID_APP_PASSWORD" } });
       },
     };
-    expect(await appPasswordLogin(byBody, "h", READ)("a@b.c", "p", "a")).toBeNull();
+    expect(await appPasswordLogin(byBody, "h", READ)("a@b.c", "p")).toBeNull();
     const api = fakeApi([key()]);
-    expect(await appPasswordLogin(api, "h", READ)("alice@example.test", "no", "a")).toBeNull();
+    expect(await appPasswordLogin(api, "h", READ)("alice@example.test", "no")).toBeNull();
   });
 
   it("rejects for a throw that is not a refusal, whatever it is", async () => {
@@ -69,7 +69,7 @@ describe("appPasswordLogin", () => {
       },
     });
     const down = new Error("auth down");
-    await expect(appPasswordLogin(failing(down), "h", READ)("u", "p", "a")).rejects.toBe(down);
+    await expect(appPasswordLogin(failing(down), "h", READ)("u", "p")).rejects.toBe(down);
     for (const odd of [
       "text",
       null,
@@ -78,7 +78,7 @@ describe("appPasswordLogin", () => {
       { body: null },
       { body: {} },
     ]) {
-      await expect(appPasswordLogin(failing(odd), "h", READ)("u", "p", "a")).rejects.toBe(odd);
+      await expect(appPasswordLogin(failing(odd), "h", READ)("u", "p")).rejects.toBe(odd);
     }
   });
 });

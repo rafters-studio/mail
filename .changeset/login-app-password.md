@@ -1,6 +1,5 @@
 ---
 "@rafters/mail-auth-app-password": minor
-"@rafters/mail-cloudflare": minor
 ---
 
-`@rafters/mail-auth-app-password`: app-password login through a verify call, a shared login contract suite and `limited`; `@rafters/mail-cloudflare`: `limiterObject`, the Durable Object behind it.
+`@rafters/mail-auth-app-password`: `appPasswordLogin`, a mail login that verifies an app password through better-auth and returns the verified user's email as the mailbox.

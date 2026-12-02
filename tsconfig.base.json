@@ -47,9 +47,6 @@
       "@rafters/mail-cloudflare": ["./packages/cloudflare/src/index.ts"],
       "@rafters/mail-resend": ["./packages/resend/src/index.ts"],
       "@rafters/mail-auth-app-password": ["./packages/auth-app-password/src/app-password.ts"],
-      "@rafters/mail-auth-app-password/login": ["./packages/auth-app-password/src/login.ts"],
-      "@rafters/mail-auth-app-password/limited": ["./packages/auth-app-password/src/limited.ts"],
-      "@rafters/mail-auth-app-password/contract": ["./packages/auth-app-password/src/contract.ts"],
       "@rafters/mail-react-email": ["./packages/react-email/src/index.ts"],
       "@rafters/mail-react-email/*": ["./packages/react-email/src/*"]
     },

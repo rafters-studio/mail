@@ -1,32 +1,12 @@
 # @rafters/mail-auth-app-password
 
-App-password login for `@rafters/mail`, a login contract suite any strategy can run, and a limiter that wraps any login. The package holds no credential: it takes better-auth's verify call as a port; the mailbox is the verified user's email.
-
-## Wiring
+App-password login for `@rafters/mail`. `appPasswordLogin(api, host, permission)` calls better-auth's server-only verify endpoint and returns the verified user's email as the mailbox. The package holds no credential and takes the verify call as its one port.
 
 ```ts
-import { DurableObject, env } from "cloudflare:workers";
-import { imapObjects, imapWorker, limiterObject, submitObject } from "@rafters/mail-cloudflare";
 import { appPasswordLogin } from "@rafters/mail-auth-app-password";
-import { limited } from "@rafters/mail-auth-app-password/limited";
 
-export const LoginLimiter = limiterObject(DurableObject);
-const limiterFor = (address: string) =>
-  env.LOGIN_LIMITER.get(env.LOGIN_LIMITER.idFromName(address));
 const imapLogin = appPasswordLogin(verifyApi, host, { imap: ["connect"] });
 const submitLogin = appPasswordLogin(verifyApi, host, { smtp: ["send"] });
-export const { ImapSession, ImapMailbox } = imapObjects(
-  DurableObject,
-  limited(limiterFor, imapLogin),
-);
 ```
 
-Make one login per protocol; each needs the permission its protocol names. A wrong password, an unknown address and a key without the permission all give null after one verify call. A verify call that throws anything but `INVALID_APP_PASSWORD` makes the login reject.
-
-## The limit
-
-10 attempts per client address in a fixed 5-minute window; a correct password gives its slot back.
-
-## Other strategies
-
-`runContract` from `@rafters/mail-auth-app-password/contract` runs the contract on any strategy. It takes `make(seeds)`, a login built from seeds (an email, which is also its mailbox, and a password), and `count(work)`, what the strategy did while `work` ran, in the strategy's own unit.
+Make one login per protocol; each needs the permission its protocol names. A wrong password, an unknown address and a key without the permission all give null. A verify call that throws anything but `INVALID_APP_PASSWORD` makes the login reject.
