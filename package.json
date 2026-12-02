@@ -15,8 +15,6 @@
     "lint": "oxlint .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "features": "node scripts/features.mjs",
-    "features:check": "node scripts/features.mjs --check",
     "clean": "pnpm -r clean",
     "changeset": "changeset",
     "version": "changeset version",
