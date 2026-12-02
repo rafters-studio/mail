@@ -1,4 +1,4 @@
-// A verify call over keys in memory, with a count of its calls; the contract's strategy and the unit tests build on it.
+// A verify call over keys in memory, with a count of its calls; the unit tests build on it.
 import type { Permissions, VerifyApi } from "../src/app-password.ts";
 
 export type Key = {

@@ -16,7 +16,7 @@ export type VerifyApi = { verifyAppPassword(input: VerifyInput): Promise<Verifie
 
 const REFUSED = "INVALID_APP_PASSWORD";
 
-/** Research 01a1ae19: only the verify call's own refusal is a wrong password; any other throw is a failure. */
+/** Research 01a1adec: only the verify call's own refusal is a wrong password; any other throw is a failure. */
 function refused(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   if ("code" in error && error.code === REFUSED) return true;
@@ -37,9 +37,9 @@ function allows(granted: Permissions, needed: Permissions): boolean {
 }
 
 /**
- * Research 01a1adec: one verify call per attempt, whatever the answer. A refusal, a key without
- * `permission` give null; a failed call rejects. The deployer
- * makes one login for IMAP and one for submission, each with the permission its protocol needs.
+ * Research 01a1adec: one verify call per attempt, whatever the answer. A refusal and a key
+ * without `permission` give null; a failed call rejects. The deployer makes one login for
+ * IMAP and one for submission, each with the permission its protocol needs.
  */
 export function appPasswordLogin(
   api: VerifyApi,
