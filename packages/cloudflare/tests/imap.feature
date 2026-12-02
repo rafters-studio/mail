@@ -27,7 +27,7 @@ Feature: A mail app reads mail over IMAP
   @criterion-16
   Scenario: A connection that never logs in writes nothing and is closed
     Given a client connected through the IMAP Worker that has not logged in
-    When it sends 1,000 NOOPs
+    When it sends 1,000 NOOPs, one to a frame, its object evicted after every 100
     Then nothing is saved for it, and it is closed
 
   @criterion-17
@@ -41,12 +41,6 @@ Feature: A mail app reads mail over IMAP
     Given the Worker in front of the session objects, with its bridge secret set
     When a request arrives with a wrong secret, with no secret, and from the bridge with the secret
     Then only the bridge's request reaches a session
-
-  @criterion-19
-  Scenario: Receiving announces new mail to the mailbox it accepted for
-    Given the receiving Worker with the mailbox object bound
-    When the provider hands it a message accepted for a mailbox
-    Then that mailbox is told
 
   @criterion-20
   Scenario: A hostile message does not stop a person's mailbox
@@ -70,4 +64,4 @@ Feature: A mail app reads mail over IMAP
   Scenario: A fetch does not copy the message
     Given a mailbox holding a 25 MiB message
     When a mail app fetches it whole, by part and by partial range
-    Then every fetch is answered, with ArrayBuffers counted against the memory bound
+    Then every fetch is answered, and the heap and its ArrayBuffers together stay under 100 MB

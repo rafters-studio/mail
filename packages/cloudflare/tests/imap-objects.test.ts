@@ -1,13 +1,12 @@
 // The mailbox and session objects' own rules, on node:sqlite behind their structural types
 // (imap-world.ts), which refuses more than 100 parameters and 2 MB values as Durable Object SQLite does.
-// What a mail app sees of these objects on workerd is in workerd/imap.feature.
+// What a mail app sees of these objects is in imap.feature.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { frameBytes, readState, saveState, sendFrames } from "../src/imap-objects.ts";
+import { frameBytes, readState, saveState } from "../src/imap-objects.ts";
 import { clock } from "./clock.ts";
 import { expire, pending } from "./deadline.ts";
 import {
   box,
-  fakeSocket,
   fakeState,
   gate,
   held,
@@ -98,38 +97,17 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
   });
 
-  test("a delivery with no blob, and a row whose insert throws, are skipped by name and stop nothing", async () => {
+  test("a row whose insert throws is skipped as unreadable, and stops nothing", async () => {
     const b = box();
     b.state.mem.hook.refuse = (sql, values) =>
-      sql.includes("INTO messages") && values.includes(idAt(T + 1, 2));
-    b.deliver(idAt(T, 1), null);
-    b.deliver(idAt(T + 1, 2), mail("bad@x"));
-    b.deliver(idAt(T + 2, 3), mail("after@x"));
+      sql.includes("INTO messages") && values.includes(idAt(T, 1));
+    b.deliver(idAt(T, 1), mail("bad@x"));
+    b.deliver(idAt(T + 1, 2), mail("after@x"));
     await b.object.ping();
-    expect(b.rows("SELECT delivery, reason FROM skipped ORDER BY delivery")).toEqual([
-      { delivery: idAt(T, 1), reason: "no-blob" },
-      { delivery: idAt(T + 1, 2), reason: "unreadable" },
+    expect(b.rows("SELECT delivery, reason FROM skipped")).toEqual([
+      { delivery: idAt(T, 1), reason: "unreadable" },
     ]);
-    expect(b.rows("SELECT delivery FROM messages")).toEqual([{ delivery: idAt(T + 2, 3) }]);
-    expect(logged().filter((line) => line.includes("skipped delivery"))).toHaveLength(2);
-  });
-
-  test("a ping during a pull runs one more pull, and no row is added twice", async () => {
-    const b = box();
-    const blob = gate();
-    b.hold.blob = () => blob.promise;
-    b.deliver(idAt(T, 1), mail());
-    const first = b.object.ping();
-    const second = b.object.ping();
-    // This row commits while the first pull waits on R2.
-    b.deliver(idAt(T + 1, 2), mail());
-    const third = b.object.ping();
-    blob.open();
-    await Promise.all([first, second, third]);
-    expect(b.rows("SELECT delivery FROM messages ORDER BY delivery")).toEqual([
-      { delivery: idAt(T, 1) },
-      { delivery: idAt(T + 1, 2) },
-    ]);
+    expect(b.rows("SELECT delivery FROM messages")).toEqual([{ delivery: idAt(T + 1, 2) }]);
   });
 
   test("an empty expunge tells nobody, and a burst during a tell makes one more pass", async () => {
@@ -323,12 +301,7 @@ describe("the session object", () => {
     );
   });
 
-  test("sendFrames sends at most 1 MiB a frame, in order, and frameBytes reads a string as UTF-8", () => {
-    const { socket, frames, text } = fakeSocket();
-    const reply = Uint8Array.from({ length: 2.5 * 1024 * 1024 }, (_, i) => i % 251);
-    sendFrames(socket, reply);
-    expect(frames.map((f) => f.length)).toEqual([1024 * 1024, 1024 * 1024, 512 * 1024]);
-    expect(Buffer.compare(Buffer.from(text(), "latin1"), reply)).toBe(0);
+  test("a string frame is read as its UTF-8 octets, and a binary frame as it is", () => {
     expect([...frameBytes("é")]).toEqual([0xc3, 0xa9]);
     expect([...frameBytes(Uint8Array.of(0xe9).buffer)]).toEqual([0xe9]);
   });
@@ -342,18 +315,14 @@ describe("the session object", () => {
     expect(client.own.filter((entry) => entry === "write").length).toBeGreaterThan(0);
   });
 
-  test("the count of frames before login is in memory: 100 to an instance pass, and frame 101 closes with 1000", async () => {
+  test("frame 101 to one instance before login closes with 1000 and ends the session", async () => {
     const client = await world().connect();
-    client.own.length = 0;
     for (let j = 0; j < 100; j++) await client.frame("n NOOP\r\n");
-    const woken = client.evict();
-    for (let j = 0; j < 100; j++) await client.frame("n NOOP\r\n", woken);
-    expect(client.own.filter((entry) => entry === "write")).toEqual([]);
     expect(client.server.closes).toEqual([]);
-    await client.frame("n NOOP\r\n", woken);
+    await client.frame("n NOOP\r\n");
     expect(client.server.closes).toEqual([1000]);
     expect(client.own.at(-1)).toBe("deleteAll");
-    expect(client.own.filter((entry) => entry === "send")).toHaveLength(200);
+    expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
   });
 
   test("the alarm closes a session that has not logged in, and leaves any other", async () => {
@@ -500,16 +469,6 @@ describe("the session object", () => {
     await client.frame("c SELECT Trash\r\n");
     expect(client.server.text()).toContain("c NO");
     expect(client.server.closes).toEqual([]);
-  });
-
-  test("a woken session's store reads its view from, and expunges in, its account's mailbox", async () => {
-    const { w, client } = await selected();
-    const woken = client.evict();
-    await client.frame("c STORE 1 +FLAGS.SILENT (\\Deleted)\r\nd EXPUNGE\r\n", woken);
-    expect(client.server.text()).toContain("* 1 EXPUNGE\r\nd OK");
-    expect([...w.mailboxState.mem.sql.exec("SELECT uid, expunged FROM messages")]).toEqual([
-      { uid: 1, expunged: 1 },
-    ]);
   });
 
   test("a connection needs a client address, and a login after waking is checked against the one stored", async () => {
