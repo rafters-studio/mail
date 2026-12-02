@@ -46,6 +46,7 @@
       "@rafters/mail/submit": ["./packages/core/src/submit/index.ts"],
       "@rafters/mail-cloudflare": ["./packages/cloudflare/src/index.ts"],
       "@rafters/mail-resend": ["./packages/resend/src/index.ts"],
+      "@rafters/mail-auth-app-password": ["./packages/auth-app-password/src/app-password.ts"],
       "@rafters/mail-react-email": ["./packages/react-email/src/index.ts"],
       "@rafters/mail-react-email/*": ["./packages/react-email/src/*"]
     },
