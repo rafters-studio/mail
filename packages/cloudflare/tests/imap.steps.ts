@@ -61,7 +61,13 @@ const pulled = z.object({
 const heapFetch = z.object({
   total: z.number(),
   results: z.array(
-    z.object({ item: z.string(), completed: z.boolean(), size: z.number(), leading: z.boolean() }),
+    z.object({
+      item: z.string(),
+      completed: z.boolean(),
+      size: z.number(),
+      leading: z.boolean(),
+      part: z.boolean(),
+    }),
   ),
 });
 const heapPeak = z.object({
@@ -415,7 +421,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
   });
 
   Scenario("A mail app opens a message at the provider's 25 MiB limit", ({ Given, When, Then }) => {
-    const asked = ["BODYSTRUCTURE", "BODY.PEEK[HEADER]", "BODY.PEEK[1]", "BODY.PEEK[]<0.65536>"];
+    const asked = ["BODYSTRUCTURE", "BODY.PEEK[HEADER]", "BODY.PEEK[2]", "BODY.PEEK[]<0.65536>"];
     let plain: z.output<typeof heapFetch>;
     let attachment: z.output<typeof heapFetch>;
 
@@ -449,14 +455,18 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     Then("every fetch is answered with the stored octets", () => {
       expect(plain.total).toBeGreaterThanOrEqual(25 * MIB);
       expect(plain.results).toEqual([
-        { item: "BODY[]", completed: true, size: plain.total, leading: true },
+        { item: "BODY[]", completed: true, size: plain.total, leading: true, part: false },
       ]);
       expect(attachment.results.map((r) => [r.item, r.completed])).toEqual(
         asked.map((item) => [item, true]),
       );
       // The header and the partial are the message's own first octets.
       expect(attachment.results[1]).toMatchObject({ leading: true });
+      expect(attachment.results[1]?.size).toBeGreaterThan(0);
       expect(attachment.results[3]).toMatchObject({ size: 65536, leading: true });
+      // The part is the attachment's own range of the stored message, which is nearly all of it.
+      expect(attachment.results[2]).toMatchObject({ part: true });
+      expect(attachment.results[2]?.size).toBeGreaterThan(24 * MIB);
     });
   });
 
@@ -483,6 +493,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
   Scenario("A fetch does not copy the message", ({ Given, When, Then }) => {
     const items = ["BODY.PEEK[]", "BODY.PEEK[2]", "BODY.PEEK[]<0.65536>"];
     const peaks: z.output<typeof heapPeak>[] = [];
+    let octets: string;
 
     Given("a mailbox holding a 25 MiB message", () => {
       // heap-peak.ts holds a message with one large attachment, in its child process.
@@ -492,6 +503,10 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       for (const item of items) {
         peaks.push(await child(heapPeak, "--expose-gc", "heap-peak.ts", "attachment", item));
       }
+      ({ stdout: octets } = await promisify(execFile)(process.execPath, [
+        "--max-old-space-size=50",
+        new URL("../../core/tests/heap-octets.ts", import.meta.url).pathname,
+      ]));
     });
 
     Then(
@@ -503,6 +518,9 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(peaks[0]?.size).toBeGreaterThanOrEqual(25 * MIB);
         expect(peaks[1]?.size).toBeGreaterThan(24 * MIB);
         for (const { item, peak } of peaks) expect(peak, item).toBeLessThan(100_000_000);
+        // What is not a view is written as octets without one element per byte (FR-MAIL-046-c4):
+        // 25 MiB of text became its octets in a heap of twice its size.
+        expect(octets).toBe("equal\n");
       },
     );
   });
