@@ -46,6 +46,11 @@
       "@rafters/mail/submit": ["./packages/core/src/submit/index.ts"],
       "@rafters/mail-cloudflare": ["./packages/cloudflare/src/index.ts"],
       "@rafters/mail-resend": ["./packages/resend/src/index.ts"],
+      "@rafters/mail-auth-basic": ["./packages/auth-basic/src/basic.ts"],
+      "@rafters/mail-auth-basic/login": ["./packages/auth-basic/src/login.ts"],
+      "@rafters/mail-auth-basic/limited": ["./packages/auth-basic/src/limited.ts"],
+      "@rafters/mail-auth-basic/contract": ["./packages/auth-basic/src/contract.ts"],
+      "@rafters/mail-auth-basic/generate": ["./packages/auth-basic/src/generate.ts"],
       "@rafters/mail-react-email": ["./packages/react-email/src/index.ts"],
       "@rafters/mail-react-email/*": ["./packages/react-email/src/*"]
     },

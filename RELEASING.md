@@ -14,7 +14,7 @@ This section runs once per package, ever. The maintainer (Sean) runs it from the
    npm whoami  # confirm identity
    ```
 2. If the `@rafters` org does not exist yet, create it at <https://www.npmjs.com/org/create> and name it `rafters`.
-3. Main is clean and all four published packages have a `dist/` output.
+3. Main is clean and every published package has a `dist/` output.
 4. Local build is fresh:
    ```bash
    pnpm install
@@ -28,11 +28,12 @@ This section runs once per package, ever. The maintainer (Sean) runs it from the
 @rafters/mail-react-email       (depends on @rafters/mail)
 @rafters/mail-cloudflare        (depends on @rafters/mail)
 @rafters/mail-resend            (depends on @rafters/mail)
+@rafters/mail-auth-basic       (no workspace deps)
 ```
 
 `@rafters/mail-test-readers` is private and never published.
 
-**Which of these still need the bootstrap.** All four are already on npm, so this section currently applies to none of them. It applies to the next package added. Check before assuming:
+**Which of these still need the bootstrap.** `@rafters/mail`, `@rafters/mail-react-email`, `@rafters/mail-cloudflare` and `@rafters/mail-resend` are already on npm. `@rafters/mail-auth-basic` needs this section, and so does the next package added. Check before assuming:
 
 ```bash
 npm view @rafters/mail version   # 404 means it needs the manual first publish
@@ -47,6 +48,7 @@ cd packages/core             && pnpm publish --access public --no-git-checks
 cd ../react-email            && pnpm publish --access public --no-git-checks
 cd ../cloudflare             && pnpm publish --access public --no-git-checks
 cd ../resend                 && pnpm publish --access public --no-git-checks
+cd ../auth-basic           && pnpm publish --access public --no-git-checks
 cd ../..
 ```
 
@@ -58,7 +60,7 @@ Each publish creates the package on the npm registry at the current package.json
 
 ## One-time setup: configure a trusted publisher per package
 
-Once each of the four packages exists on npm, configure the trusted publisher on each one so subsequent releases can go through GitHub Actions with no token.
+Once each package exists on npm, configure the trusted publisher on each one so subsequent releases can go through GitHub Actions with no token.
 
 For each published package:
 
@@ -129,7 +131,7 @@ Run before tagging:
 ```bash
 git checkout main && git pull origin main
 pnpm install
-pnpm build          # all four published packages produce dist/
+pnpm build          # every published package produces dist/
 pnpm test
 pnpm typecheck
 pnpm lint
