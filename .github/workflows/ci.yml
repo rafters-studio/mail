@@ -51,6 +51,12 @@ jobs:
       - name: Cloudflare workerd
         run: pnpm --filter @rafters/mail-cloudflare test:workerd
 
+      - name: Auth app password coverage
+        run: pnpm --filter @rafters/mail-auth-app-password test
+
+      - name: Auth app password workerd
+        run: pnpm --filter @rafters/mail-auth-app-password test:workerd
+
       - name: Resend coverage
         run: pnpm --filter @rafters/mail-resend test
 
