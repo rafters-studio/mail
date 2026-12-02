@@ -1,4 +1,4 @@
-Feature: A developer writes a React Email template
+Feature: A developer reads and writes mail with the library
 
   @criterion-16
   Scenario: A template is written as rendered
