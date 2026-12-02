@@ -22,10 +22,9 @@ const BOUNCE: SendEvent = {
   smtp: null,
   detail: "550 no such user",
 };
-const NOTICE = [{ mailbox: MAILBOX, mail_from: null, rcpt_to: USER }];
+const NOTICE = [{ mailbox: MAILBOX, via: "notice" }];
 const post = () => new Request("https://mail.example/webhooks/resend", { method: "POST" });
-const notices = (w: World) =>
-  w.rows("SELECT mailbox, mail_from, rcpt_to FROM deliveries WHERE via = 'notice'");
+const notices = (w: World) => w.rows("SELECT mailbox, via FROM deliveries WHERE via = 'notice'");
 /** The Worker's bindings, as the sending example binds them to the mailbox and blobs. */
 const bound = (w: World) => ({
   MAIL_DB: w.env.MAIL_DB,
