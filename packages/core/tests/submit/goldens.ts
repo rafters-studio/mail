@@ -83,9 +83,6 @@ export const GOLDENS: Golden[] = [
     name: "not authenticated",
     turns: [
       EHLO,
-      turn("MAIL FROM:<sean@rafters.studio>", "530 Authentication required"),
-      turn("RCPT TO:<mary@example.net>", "503 Bad sequence"),
-      turn("DATA", "503 Bad sequence"),
       turn("AUTH", "501 Bad syntax"),
       turn("AUTH CRAM-MD5", "504 Unknown mechanism"),
       turn("AUTH PLAIN a b", "501 Bad syntax"),

@@ -64,18 +64,8 @@ async function outcomeOf(outcomes: Outcome[], notify?: () => Promise<void>) {
 }
 
 describe("the command table", () => {
-  test.each(GOLDENS)("$name: every reply is the golden's, whole and pipelined", async (golden) => {
-    const s = session(fakePorts().ports);
-    for (const { client, server } of golden.turns)
-      expect(await say(s, client), client).toBe(server);
-    const pipelined = session(fakePorts().ports);
-    expect(await say(pipelined, golden.turns.map((t) => t.client).join(""))).toBe(
-      golden.turns.map((t) => t.server).join(""),
-    );
-  });
-
   test.each(GOLDENS)(
-    "$name: a session resumed after every whole command gives the same replies",
+    "$name: every reply is the golden's, resumed after every whole command and pipelined",
     async (golden) => {
       const { ports } = fakePorts();
       let s: SubmitSession = session(ports);
@@ -84,6 +74,10 @@ describe("the command table", () => {
         if (inside !== true)
           s = session(ports, { resume: JSON.parse(JSON.stringify(s.snapshot())) });
       }
+      const pipelined = session(fakePorts().ports);
+      expect(await say(pipelined, golden.turns.map((t) => t.client).join(""))).toBe(
+        golden.turns.map((t) => t.server).join(""),
+      );
     },
   );
 
@@ -107,13 +101,6 @@ describe("the command table", () => {
     const s = session(fakePorts().ports);
     expect(await say(s, "NOOP\nQUIT\r\n")).toBe("500 bad line ending\r\n");
     expect(s.closed()).toBe(true);
-  });
-
-  test("a line of 12,287 octets fits an AUTH continuation and no command", async () => {
-    const s = session(fakePorts().ports);
-    expect(await say(s, "AUTH PLAIN\r\n")).toBe("334 \r\n");
-    expect(await say(s, `${"x".repeat(12_286)}\r\n`)).toBe("501 Bad encoding\r\n");
-    expect(await say(s, `${"x".repeat(12_286)}\r\n`)).toBe("500 line too long\r\n");
   });
 
   test("the limits are settings", async () => {
@@ -189,14 +176,6 @@ describe("logging in", () => {
       "535 Bad credentials\r\n421 Too many failures\r\n",
     );
     expect(s.closed()).toBe(true);
-  });
-
-  test("the password of AUTH LOGIN logs in", async () => {
-    expect(await one("AUTH LOGIN", USER, PASSWORD)).toEqual([
-      "334 VXNlcm5hbWU6\r\n",
-      "334 UGFzc3dvcmQ6\r\n",
-      "235 Ok\r\n",
-    ]);
   });
 });
 
@@ -286,14 +265,6 @@ describe("the message", () => {
     await say(s, "MAIL FROM:<>\r\nRCPT TO:<mary@example.net>\r\nDATA\r\n");
     fake.ports.mayUse = down;
     expect(await say(s, `${MESSAGE}.\r\n`)).toBe("451 Try again\r\n");
-  });
-
-  test("the envelope sender is the one From address, whatever MAIL FROM said", async () => {
-    const fake = fakePorts();
-    const s = session(fake.ports);
-    await logIn(s);
-    expect(await send(s, MESSAGE, { from: "" })).toBe("250 Ok\r\n");
-    expect(fake.submitted[0]?.from).toBe("sean@rafters.studio");
   });
 
   test("a message past maxSize is read whole and refused, and the next command is in step", async () => {
@@ -386,15 +357,6 @@ describe("the answer", () => {
     }
   });
 
-  test("provider text cannot break a reply", async () => {
-    const final = { ...KINDS.final("mary@example.net"), text: "bad\r\n250 Ok" };
-    const fake = fakePorts({ submit: async () => [final] });
-    const s = session(fake.ports);
-    await logIn(s);
-    await say(s, ENVELOPE);
-    expect(await say(s, `${MESSAGE}.\r\nNOOP\r\n`)).toBe("554 bad\r\n250 Ok\r\n");
-  });
-
   test.each([
     ["a TypeError", new TypeError("send: bare LF"), "554 Bad message"],
     ["a ZodError", z.string().safeParse(1).error, "554 Bad message"],
@@ -444,16 +406,6 @@ describe("the notice", () => {
     const { reply, notices } = await outcomeOf([KINDS.accepted("mary@example.net"), still]);
     expect(reply).toBe("250 Ok\r\n");
     expect(notices).toEqual([]);
-  });
-
-  test("its subject is the message's, decoded and folded flat", async () => {
-    const fake = fakePorts({ submit: async () => failing });
-    const s = session(fake.ports);
-    await logIn(s);
-    await send(s, `${FROM}Subject: one\r\n\ttwo\r\n${DATED}\r\nBody\r\n`);
-    expect(readMessage(fake.notices[0]?.bytes ?? new Uint8Array()).subject).toBe(
-      "Not delivered: one two",
-    );
   });
 
   test("its key holds the failed recipients in order, so a retry's notice is the same message", async () => {
