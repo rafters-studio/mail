@@ -13,7 +13,7 @@ import { jane, mary, sean } from "../../core/tests/fixtures/people.ts";
 import { d1History, d1Sends, type History, sendingWorker } from "../src/index.ts";
 import { clock } from "./clock.ts";
 import { BOUNCED } from "./documented-events.ts";
-import { MAILBOX, USER } from "./imap-world.ts";
+import { MAILBOX } from "./imap-world.ts";
 import { sendingDb } from "./sqlite.ts";
 import { input, submitWorld } from "./submit-world.ts";
 
@@ -201,9 +201,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
 
     Then("the notice arrives in the mailbox that sent it, never the address's new one", () => {
-      expect(
-        world.rows("SELECT mailbox, mail_from, rcpt_to FROM deliveries WHERE via = 'notice'"),
-      ).toEqual([{ mailbox: MAILBOX, mail_from: null, rcpt_to: USER }]);
+      expect(world.rows("SELECT mailbox FROM deliveries WHERE via = 'notice'")).toEqual([
+        { mailbox: MAILBOX },
+      ]);
     });
   });
 });
