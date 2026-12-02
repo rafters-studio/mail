@@ -61,12 +61,13 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
 
   Scenario("A mail app's retry sends nothing twice", ({ Given, When, Then }) => {
     let w: World;
+    let earned: string;
     let again: string;
 
     Given("a person whose message was sent and whose reply was dropped", async () => {
       w = submitWorld();
       const first = await w.loggedIn();
-      await send(first, ["a@x.example"]);
+      earned = await send(first, ["a@x.example"]);
       // The app goes without acting on the reply.
       await first.conn.object.webSocketClose(first.server.socket);
       expect(w.handed).toHaveLength(1);
@@ -77,7 +78,8 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
     });
 
     Then("nothing is sent a second time, and the app gets the answer the first try earned", () => {
-      expect(again).toBe(OK);
+      expect(earned).toBe(OK);
+      expect(again).toBe(earned);
       expect(w.handed).toHaveLength(1);
     });
   });
@@ -223,6 +225,7 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       await client.frame(`${HEAD}before the pause\r\n`);
       // The pause: the clock moves, and the timer the object holds while in data runs, as it would.
       clock.advance(12_000);
+      expect(started).toHaveBeenCalled();
       for (const [run] of started.mock.calls) run();
       const before = client.text().length;
       await client.frame("after the pause\r\n.\r\n");
