@@ -43,6 +43,24 @@ const EHLO = turn(
   "250 AUTH PLAIN LOGIN",
 );
 
+/** The transcript of one whole send: what a mail app says to log in and send a message, and each answer. */
+export const TRANSCRIPT: Golden = {
+  name: "a message",
+  turns: [
+    EHLO,
+    LOGGED_IN,
+    turn("MAIL FROM:<sean@rafters.studio>", "250 Ok"),
+    turn("RCPT TO:<mary@example.net>", "250 Ok"),
+    inside("DATA", "354 End data with <CR><LF>.<CR><LF>"),
+    { client: `${STUFFED}.\r\n`, server: "250 Ok\r\n" },
+    turn("RCPT TO:<mary@example.net>", "503 Bad sequence"),
+    turn("QUIT", "221 Bye"),
+  ],
+};
+/** The message the transcript sends, as it is handed on. */
+export const TRANSCRIPT_MESSAGE = MESSAGE;
+
+/** The rows of the command table a whole send does not pass through. */
 export const GOLDENS: Golden[] = [
   {
     name: "in any state",
@@ -123,19 +141,6 @@ export const GOLDENS: Golden[] = [
       turn("MAIL FROM:<sean@rafters.studio>", "250 Ok"),
       EHLO,
       turn("RCPT TO:<mary@example.net>", "503 Bad sequence"),
-    ],
-  },
-  {
-    name: "a message",
-    turns: [
-      EHLO,
-      LOGGED_IN,
-      turn("MAIL FROM:<sean@rafters.studio>", "250 Ok"),
-      turn("RCPT TO:<mary@example.net>", "250 Ok"),
-      inside("DATA", "354 End data with <CR><LF>.<CR><LF>"),
-      { client: `${STUFFED}.\r\n`, server: "250 Ok\r\n" },
-      turn("RCPT TO:<mary@example.net>", "503 Bad sequence"),
-      turn("QUIT", "221 Bye"),
     ],
   },
 ];
