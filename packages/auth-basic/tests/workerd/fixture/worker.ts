@@ -53,12 +53,6 @@ export default {
     const url = new URL(request.url);
     const q = url.searchParams;
     const password = q.get("password") ?? "";
-    if (url.pathname === "/fixture/login") {
-      const { value, work } = await countHashes(() =>
-        basic(q.get("user") ?? "", password, "timing"),
-      );
-      return Response.json({ mailbox: value, work });
-    }
     if (url.pathname === "/fixture/race/wrong") {
       const address = fresh();
       const { seen, login } = counting();

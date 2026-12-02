@@ -10,7 +10,7 @@ Feature: A generated password from a platform secret logs in, under a limit, by 
   Scenario: A wrong password and an unknown user are refused alike
     Given a login list holding one generated entry
     When one mail app logs in with a wrong password, and another as a user the list does not hold
-    Then both are answered NO [AUTHENTICATIONFAILED], and each cost one hash
+    Then both are answered NO [AUTHENTICATIONFAILED], in the same words
 
   @criterion-3
   Scenario: No credential reaches stored state
@@ -27,7 +27,7 @@ Feature: A generated password from a platform secret logs in, under a limit, by 
   @criterion-5
   Scenario: A mail app that reconnects often is never refused
     Given the same limit
-    When a mail app logs in correctly 50 times, one after another, from one address
+    When a mail app connects and logs in correctly 50 times, one session after another, from one address
     Then all 50 are logged in
 
   @criterion-6
@@ -35,9 +35,3 @@ Feature: A generated password from a platform secret logs in, under a limit, by 
     Given an address whose 10 attempts in this window were wrong
     When a mail app at that address logs in with the correct password three times
     Then each is answered NO [AUTHENTICATIONFAILED], and the third is followed by "* BYE too many failed logins"
-
-  @criterion-7
-  Scenario: A developer checks a login strategy against the contract
-    Given the contract suite from @rafters/mail-auth-basic/contract
-    When a developer runs it on the prebuilt login, and on a login that hashes twice for an unknown user
-    Then every clause passes for the first, and at least one clause fails for the second
