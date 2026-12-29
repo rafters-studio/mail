@@ -106,7 +106,7 @@ type MailboxObject = {
   held(uids: number[]): Promise<z.output<typeof heldSchema>[]>;
   bytes(uid: number): Promise<Uint8Array | null>;
   setFlags(uid: number, flags: string[]): Promise<void>;
-  expunge(uids: number[]): Promise<void>;
+  expunge(uids: number[]): Promise<number[]>;
   setRetention(until: number | null): Promise<void>;
   forget(session: string): Promise<void>;
   ping(): Promise<void>;
@@ -330,9 +330,8 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         setFlags: async (account, _mailbox, uid, flags) => {
           await this.#mailbox(account).setFlags(uid, flags);
         },
-        expunge: async (account, _mailbox, uids) => {
-          await this.#mailbox(account).expunge(uids);
-        },
+        expunge: async (account, _mailbox, uids) =>
+          z.array(z.number()).parse(await this.#mailbox(account).expunge(uids)),
       };
     }
 
@@ -800,19 +799,27 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       this.#tellLater();
     }
 
-    /** Form 01a19daa: hides the rows, and the alarm erases them after the window; an empty list, which every CLOSE sends, does nothing. */
-    async expunge(uids: number[]): Promise<void> {
-      if (uids.length === 0) return;
-      this.#ctx.storage.transactionSync(() => {
-        this.#ctx.storage.sql.exec(
-          "UPDATE messages SET expunged = 1, expunged_at = ? WHERE expunged = 0 AND uid IN (SELECT value FROM json_each(?))",
-          time(),
-          JSON.stringify(uids),
-        );
+    /**
+     * Form 01a19daa: hides those of the rows still marked \Deleted, giving their UIDs, and the alarm
+     * erases them after the window; an empty list, which every CLOSE sends, does nothing.
+     */
+    async expunge(uids: number[]): Promise<number[]> {
+      if (uids.length === 0) return [];
+      const removed = this.#ctx.storage.transactionSync(() => {
+        const rows = [
+          ...this.#ctx.storage.sql.exec(
+            "UPDATE messages SET expunged = 1, expunged_at = ? WHERE expunged = 0 AND uid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM json_each(messages.flags) WHERE value = ?) RETURNING uid",
+            time(),
+            JSON.stringify(uids),
+            "\\Deleted",
+          ),
+        ];
         this.#owe();
+        return rows.map((row) => Number(row["uid"]));
       });
       await this.#arm();
       this.#tellLater();
+      return removed;
     }
 
     /** The retention rule, as one instant; null means none. Read when the alarm runs, not at expunge. */

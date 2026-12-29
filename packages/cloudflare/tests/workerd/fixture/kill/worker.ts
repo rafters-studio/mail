@@ -12,6 +12,14 @@ export class ImapMailbox extends objects.ImapMailbox {
     super(ctx, env);
     this.#sql = ctx.storage.sql;
   }
+  /** Marks these deleted, as a mail app does before it expunges. */
+  async mark(uids) {
+    this.#sql.exec(
+      "UPDATE messages SET flags = ? WHERE uid IN (SELECT value FROM json_each(?))",
+      JSON.stringify(["\\Deleted"]),
+      JSON.stringify(uids),
+    );
+  }
   async erased() {
     const [row] = this.#sql.exec("SELECT COUNT(*) AS n FROM messages WHERE erased = 1");
     return Number(row["n"]);
@@ -60,7 +68,9 @@ export default {
       return json({ ok: true });
     }
     if (url.pathname === "/expunge") {
-      await mailbox().expunge(await request.json());
+      const uids = await request.json();
+      await mailbox().mark(uids);
+      await mailbox().expunge(uids);
       return json({ ok: true });
     }
     if (url.pathname === "/rows") {

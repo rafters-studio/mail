@@ -71,3 +71,9 @@ Feature: A mail app reads mail over IMAP
     Given a person's INBOX open in a mail app in IDLE
     When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works
     Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
+
+  @criterion-2
+  Scenario: A message a person un-deletes survives another app closing the mailbox
+    Given a person's INBOX open in two mail apps, and a message the person marked deleted in the first
+    When they take the mark off in the second, and the first closes the mailbox without having heard of it
+    Then a fresh SELECT shows the message, and it can still be read once the erase window has passed

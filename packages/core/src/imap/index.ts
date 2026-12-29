@@ -24,7 +24,11 @@ export type ImapStore = {
   held(account: string, mailbox: string, uids: number[]): Promise<Held[]>;
   bytes(account: string, mailbox: string, uid: number): Promise<Uint8Array | null>;
   setFlags(account: string, mailbox: string, uid: number, flags: string[]): Promise<void>;
-  expunge(account: string, mailbox: string, uids: number[]): Promise<void>;
+  /**
+   * Removes those of the named messages that are still marked \Deleted as it removes them, so one
+   * un-marked since the session looked stays (FR-MAIL-024); gives the UIDs it removed.
+   */
+  expunge(account: string, mailbox: string, uids: number[]): Promise<number[]>;
 };
 
 /** One connection's IMAP session. */

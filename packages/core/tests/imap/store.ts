@@ -100,7 +100,12 @@ export function memoryStore(): MemoryStore {
     },
     expunge: async (account, mailbox, uids) => {
       const b = get(account, mailbox);
-      if (b !== undefined) remove(b, uids);
+      if (b === undefined) return [];
+      const marked = b.messages
+        .filter((s) => uids.includes(s.held.uid) && s.held.flags.includes("\\Deleted"))
+        .map((s) => s.held.uid);
+      remove(b, marked);
+      return marked;
     },
     other: (change) => {
       const run = changes.get(change);

@@ -414,13 +414,15 @@ export function startSession(
 
   /** RFC 3501 6.4: the commands of the selected state, over its view of the mailbox. */
   const selectedCommands = (account: string, box: Box): [string, Run][] => {
-    /** RFC 3501 6.4.3: remove the \Deleted messages `pick` names from the store and the view; their EXPUNGE numbers. */
+    /**
+     * RFC 3501 6.4.3: asks the store to remove the \Deleted messages `pick` names; those it removed
+     * leave the view, and their EXPUNGE numbers are given.
+     */
     const removeDeleted = async (pick: (h: Held) => boolean): Promise<number[]> => {
-      const doomed = box.messages
+      const marked = box.messages
         .filter((h) => hasFlag(h.flags, "\\Deleted") && pick(h))
         .map((h) => h.uid);
-      await store.expunge(account, box.name, doomed);
-      const gone = new Set(doomed);
+      const gone = new Set(await store.expunge(account, box.name, marked));
       const numbers = expunged(box.messages, gone);
       box.messages = box.messages.filter((h) => !gone.has(h.uid));
       return numbers;

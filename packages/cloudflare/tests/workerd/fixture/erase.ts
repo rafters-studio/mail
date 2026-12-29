@@ -68,6 +68,14 @@ export class ImapMailbox extends mailboxes.ImapMailbox {
   async stored() {
     return tables(async (sql) => [...this.ctx.storage.sql.exec(sql)]);
   }
+  /** Marks these deleted, as a mail app does before it expunges. */
+  async mark(uids) {
+    this.ctx.storage.sql.exec(
+      "UPDATE messages SET flags = ? WHERE uid IN (SELECT value FROM json_each(?))",
+      JSON.stringify(["\\Deleted"]),
+      JSON.stringify(uids),
+    );
+  }
   async runAlarm() {
     await super.alarm();
   }
@@ -151,9 +159,12 @@ export default {
         await seed(box, Number(q.get("n")));
         await mailbox(box).ping();
         return Response.json(true);
-      case "/fixture/expunge":
-        await mailbox(box).expunge(await request.json());
+      case "/fixture/expunge": {
+        const uids = await request.json();
+        await mailbox(box).mark(uids);
+        await mailbox(box).expunge(uids);
         return Response.json(true);
+      }
       case "/fixture/retain":
         await mailbox(box).setRetention(Number(q.get("until")));
         return Response.json(true);

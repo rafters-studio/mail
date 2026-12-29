@@ -8,6 +8,7 @@ import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { imapWorker, type NamespaceOf, type SessionStub } from "../src/index.ts";
 import { messageIdHash } from "../src/keys.ts";
+import { clock } from "./clock.ts";
 import { idAt, mail, MAILBOX, UpgradeResponse, world } from "./imap-world.ts";
 
 // A 25 MiB message read in a child process takes seconds, and sampling its peak the longest.
@@ -90,6 +91,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   AfterEachScenario(() => {
+    clock.reset();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -576,6 +578,52 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
           expect(await messageIds(c)).toEqual(["later@x", "slow@x"]);
           expect(await say(c, "d FETCH 2 (INTERNALDATE)\r\n")).toContain(
             'INTERNALDATE "02-Mar-2026 16:00:00 +0000"',
+          );
+        },
+      );
+    },
+  );
+
+  Scenario(
+    "A message a person un-deletes survives another app closing the mailbox",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let first: Connection;
+      let second: Connection;
+      let closed: string;
+
+      Given(
+        "a person's INBOX open in two mail apps, and a message the person marked deleted in the first",
+        async () => {
+          w = world();
+          w.deliver(idAt(T, 1), mail("kept@x", "still here"));
+          first = await app(w, "selected");
+          await first.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\n");
+          second = await app(w, "selected");
+        },
+      );
+
+      When(
+        "they take the mark off in the second, and the first closes the mailbox without having heard of it",
+        async () => {
+          await second.frame("d STORE 1 -FLAGS.SILENT (\\Deleted)\r\n");
+          closed = await say(first, "e CLOSE\r\n");
+          await w.mailboxState.settled();
+        },
+      );
+
+      Then(
+        "a fresh SELECT shows the message, and it can still be read once the erase window has passed",
+        async () => {
+          expect(closed).toBe("e OK CLOSE completed\r\n");
+          const fresh = await app(w, "logged-in");
+          expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
+          // An hour on, past the 35 minutes 10 seconds of the window.
+          clock.set(clock.now() + 3_600_000);
+          await w.mailbox().alarm();
+          await w.mailboxState.settled();
+          expect(await say(fresh, "f FETCH 1 (BODY.PEEK[TEXT])\r\n")).toBe(
+            "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\nf OK FETCH completed\r\n",
           );
         },
       );
