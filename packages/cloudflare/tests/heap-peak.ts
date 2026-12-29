@@ -39,6 +39,7 @@ const expected = prepare();
 
 const b = box();
 b.env.MAIL_BLOBS = {
+  ...b.env.MAIL_BLOBS,
   get: async () => ({
     arrayBuffer: async () => {
       const buffer = new ArrayBuffer(expected.size);

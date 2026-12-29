@@ -86,7 +86,12 @@ export function receivingDb() {
   const env = {
     MAIL_DB: world.d1,
     BLOB_SECRET: "secret",
-    MAIL_BLOBS: { put: async (key: string, bytes: Uint8Array) => blobs.set(key, bytes) },
+    MAIL_BLOBS: {
+      put: async (key: string, bytes: Uint8Array) => blobs.set(key, bytes),
+      delete: async (keys: string | string[]) => {
+        for (const key of [keys].flat()) blobs.delete(key);
+      },
+    },
   };
   return { ...world, blobs, env, mailboxes };
 }

@@ -78,5 +78,12 @@ export function d1Deliveries(db: D1Like): Deliveries {
         .bind(row.id, row.blob, row.mailbox, row.receivedAt.toISOString(), row.via)
         .run();
     },
+    // D1 takes the ids as one JSON parameter, as Durable Object SQLite does for its 100-parameter limit.
+    erase: async (ids) => {
+      await db
+        .prepare("DELETE FROM deliveries WHERE id IN (SELECT value FROM json_each(?))")
+        .bind(JSON.stringify(ids))
+        .run();
+    },
   };
 }

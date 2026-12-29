@@ -150,7 +150,9 @@ describe("a later bounce", () => {
     const put = async () => {
       throw new Error("put");
     };
-    await expect(hear({ ...bound(w), MAIL_BLOBS: { put } }, BOUNCE)).rejects.toThrow("put");
+    await expect(
+      hear({ ...bound(w), MAIL_BLOBS: { put, delete: w.r2.delete } }, BOUNCE),
+    ).rejects.toThrow("put");
   });
 
   test("without MAIL_BLOBS or IMAP_MAILBOX the event is recorded and nobody is told", async () => {

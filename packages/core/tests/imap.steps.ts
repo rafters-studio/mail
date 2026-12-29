@@ -204,7 +204,7 @@ describeFeature(FEATURE, ({ Scenario }) => {
           const [flagged] = await matches("transcript", ["A65"]);
           expect(flagged?.server).toContain("$Other");
           const [fetch, noop] = await matches("transcript", [["A71", "A72"]]);
-          expect(fetch?.server).toBe("A71 OK FETCH completed\r\n");
+          expect(fetch?.server).toBe("A71 NO requested messages no longer exist\r\n");
           expect(noop?.server).toBe("* 4 EXPUNGE\r\nA72 OK NOOP completed\r\n");
         },
       );

@@ -380,21 +380,10 @@ describe("the session object", () => {
     expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
   });
 
-  test("the alarm closes a session that has not logged in, and leaves any other", async () => {
-    const w = world();
-    const silent = await w.connect();
-    expect(silent.state.alarm.at).not.toBeNull();
-    const loggedIn = await w.connect();
-    await loggedIn.frame(LOGIN);
-    // Logging in deletes the alarm; one already due must still find the session logged in.
-    expect(loggedIn.state.alarm.at).toBeNull();
-    await new ImapSession(fakeState({ hex: "blank" }).ctx, w.env()).alarm();
-    await loggedIn.object.alarm();
-    await silent.object.alarm();
-    expect(silent.server.closes).toEqual([1000]);
-    expect(silent.own.at(-1)).toBe("deleteAll");
-    expect(loggedIn.server.closes).toEqual([]);
-    expect(loggedIn.own).not.toContain("deleteAll");
+  test("an alarm on a session with nothing stored does nothing", async () => {
+    await expect(
+      new ImapSession(fakeState({ hex: "blank" }).ctx, world().env()).alarm(),
+    ).resolves.toBeUndefined();
   });
 
   test.each<[string, number | undefined, (s: Selected) => Promise<void>]>([

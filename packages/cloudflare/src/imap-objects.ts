@@ -7,13 +7,14 @@ import { createImapSession, type ImapSession, type ImapStore } from "@rafters/ma
 import { binary, readMessage } from "@rafters/mail/read";
 import { timer, type Deadline } from "@rafters/mail/send";
 import { z } from "zod";
-import type { D1Like } from "./d1.ts";
+import { type D1Like, d1Deliveries } from "./d1.ts";
 import { messageIdHash } from "./keys.ts";
 import { octets } from "./octets.ts";
+import { type R2Like, r2Blobs } from "./r2.ts";
 
 /** The part of an R2 object a mailbox reads. */
 export type R2ObjectLike = { arrayBuffer(): Promise<ArrayBuffer> };
-/** A new type, since the existing R2Like has put alone and its fakes must keep working. */
+/** The part of R2Bucket a mailbox reads. */
 export type R2Reader = { get(key: string): Promise<R2ObjectLike | null> };
 /** The part of a hibernating WebSocket the session object uses. */
 export type SocketLike = {
@@ -60,6 +61,7 @@ export type MailboxStub = {
   bytes(uid: number): Promise<unknown>;
   setFlags(uid: number, flags: string[]): Promise<unknown>;
   expunge(uids: number[]): Promise<unknown>;
+  setRetention(until: number | null): Promise<unknown>;
   forget(session: string): Promise<unknown>;
   ping(): Promise<unknown>;
   register(session: string): Promise<unknown>;
@@ -77,7 +79,7 @@ export type NamespaceOf<S> = {
 /** The objects' bindings, by the names wrangler.jsonc gives them. */
 export type ImapBindings = {
   MAIL_DB: D1Like;
-  MAIL_BLOBS: R2Reader;
+  MAIL_BLOBS: R2Reader & R2Like;
   IMAP_SESSION: NamespaceOf<SessionStub>;
   IMAP_MAILBOX: NamespaceOf<MailboxStub>;
   SUBMIT_SESSION?: NamespaceOf<Pick<SubmitStub, "revoked">>;
@@ -102,6 +104,7 @@ type MailboxObject = {
   bytes(uid: number): Promise<Uint8Array | null>;
   setFlags(uid: number, flags: string[]): Promise<void>;
   expunge(uids: number[]): Promise<void>;
+  setRetention(until: number | null): Promise<void>;
   forget(session: string): Promise<void>;
   ping(): Promise<void>;
   register(session: string): Promise<void>;
@@ -121,6 +124,15 @@ const GREETING_ALARM_MS = 60_000;
 const MAX_FRAMES_BEFORE_LOGIN = 100;
 const MAILBOX_ALARM_MS = 300_000;
 const TELL_BOUND_MS = 10_000;
+// RFC 3501 5.4: "If a server has an inactivity autologout timer, the duration of that timer MUST be at least 30 minutes."
+const AUTOLOGOUT_MS = 1_800_000;
+// A session not in IDLE hears of an expunge only at its next command, so a silent one logs out first.
+// One in IDLE is told at once, and a lost tell comes again at the next alarm, bounded by the tell's bound.
+const ERASE_WINDOW_MS = AUTOLOGOUT_MS + MAILBOX_ALARM_MS + TELL_BOUND_MS;
+const ERASE_BATCH = 500;
+// Set before an erase's work, so a kill during it resumes this soon and not at the next 300 s alarm.
+const ERASE_RETRY_MS = 30_000;
+const AUTOLOGOUT = new TextEncoder().encode("* BYE Autologout\r\n");
 const PAGE = 100;
 const CURSOR_BEHIND_MS = 600_000;
 // RFC 5322 2.1.1: a stranger can fold a Message-ID of any size in legal lines, and a row holds 2 MB.
@@ -164,13 +176,19 @@ const MAILBOX_TABLES = [
     internal_date TEXT NOT NULL,
     size INTEGER NOT NULL,
     flags TEXT NOT NULL DEFAULT '[]',
-    expunged INTEGER NOT NULL DEFAULT 0 CHECK (expunged IN (0, 1))
+    expunged INTEGER NOT NULL DEFAULT 0 CHECK (expunged IN (0, 1)),
+    expunged_at INTEGER,
+    erased INTEGER NOT NULL DEFAULT 0 CHECK (erased IN (0, 1))
   )`,
   "CREATE INDEX IF NOT EXISTS messages_mid_hash ON messages (mid_hash)",
+  "CREATE INDEX IF NOT EXISTS messages_blob ON messages (blob)",
+  "CREATE INDEX IF NOT EXISTS messages_due ON messages (expunged_at) WHERE expunged = 1 AND erased = 0",
   `CREATE TABLE IF NOT EXISTS skipped (
     delivery TEXT PRIMARY KEY,
     reason TEXT NOT NULL CHECK (reason IN ('held-message-id', 'no-blob', 'unreadable')),
-    mid_hash TEXT
+    mid_hash TEXT,
+    blob TEXT,
+    skipped_at INTEGER NOT NULL
   )`,
   "CREATE TABLE IF NOT EXISTS waiting (delivery TEXT PRIMARY KEY, blob TEXT NOT NULL, received_at TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
@@ -324,10 +342,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       return this.#session;
     }
 
-    /**
-     * Form 01a19daa: saves what differs; becoming authenticated registers the session with its mailbox
-     * (research 01a1a4c4) and deletes the alarm that closes a silent login.
-     */
+    /** Form 01a19daa: saves what differs; becoming authenticated registers with the mailbox. */
     async #save(session: ImapSession, also: [string, string][] = []): Promise<void> {
       const { buffer, ...rest } = session.snapshot();
       const wanted: [string, string][] = [
@@ -339,7 +354,6 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const changes = saveState(this.#ctx.storage, this.#state(), wanted);
       if ("account" in rest.phase && changes.some(([k]) => k === "account")) {
         await this.#mailbox(rest.phase.account).register(this.#ctx.id.toString());
-        await this.#ctx.storage.deleteAlarm();
       }
     }
 
@@ -418,6 +432,13 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         const reply = await session.receive(frameBytes(message));
         const delivered = await this.#deliver(ws, session, reply);
         if (delivered && session.closed()) await this.#close(ws, 1000);
+        else if (delivered) {
+          // RFC 2177: a session in IDLE is told at once, so it has no autologout, and FR-MAIL-039-c2 holds.
+          const { name } = session.snapshot().phase;
+          if (name === "idling") await this.#ctx.storage.deleteAlarm();
+          else if (name !== "not-authenticated")
+            await this.#ctx.storage.setAlarm(time() + AUTOLOGOUT_MS);
+        }
         return delivered;
       });
     }
@@ -433,13 +454,16 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       await this.webSocketClose(ws);
     }
 
-    /** RFC 3501 5.4: a connection that never logs in closes, or it holds a bridge slot for good. */
+    /** RFC 3501 5.4: a connection that never logs in closes, and one silent past the autologout timer says BYE first. One in IDLE stays. */
     async alarm(): Promise<void> {
       const snapshot = this.#state().get("snapshot");
       if (snapshot === undefined) return;
       const { phase } = phaseOnlySchema.parse(JSON.parse(snapshot));
-      if (phase.name !== "not-authenticated") return;
-      for (const ws of this.#ctx.getWebSockets()) ws.close(1000);
+      if (phase.name === "idling") return;
+      for (const ws of this.#ctx.getWebSockets()) {
+        if (phase.name !== "not-authenticated") sendFrames(ws, AUTOLOGOUT);
+        ws.close(1000);
+      }
       await this.#end();
     }
 
@@ -510,14 +534,16 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
     }
 
     /** Form 01a19daa: a delivery that gave no message, and why, so it is not read again and can be found. */
-    #skip(id: string, reason: SkipReason, midHash: string | null): void {
+    #skip(id: string, reason: SkipReason, midHash: string | null, blob: string | null): void {
       console.error(`imap mailbox: skipped delivery ${id}: ${reason}`);
       this.#ctx.storage.transactionSync(() => {
         this.#ctx.storage.sql.exec(
-          "INSERT INTO skipped (delivery, reason, mid_hash) VALUES (?, ?, ?)",
+          "INSERT INTO skipped (delivery, reason, mid_hash, blob, skipped_at) VALUES (?, ?, ?, ?, ?)",
           id,
           reason,
           midHash,
+          blob,
+          time(),
         );
         this.#ctx.storage.sql.exec("DELETE FROM waiting WHERE delivery = ?", id);
         this.#raiseCursor(id);
@@ -545,6 +571,14 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
      */
     async #take(row: z.output<typeof deliverySchema>): Promise<boolean> {
       const { sql } = this.#ctx.storage;
+      // A key already held is a repeat whatever R2 has: an erase may just have taken the object this
+      // row names, and a repeat is swept, where no-blob stays for good.
+      const [known] = sql.exec("SELECT mid_hash FROM messages WHERE blob = ?", row.blob);
+      if (known !== undefined) {
+        const midHash = z.string().nullable().parse(known["mid_hash"]);
+        this.#skip(row.id, "held-message-id", midHash, row.blob);
+        return false;
+      }
       let bytes: Uint8Array | null;
       try {
         const object = await this.#env.MAIL_BLOBS.get(row.blob);
@@ -556,7 +590,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       }
       try {
         if (bytes === null) {
-          this.#skip(row.id, "no-blob", null);
+          this.#skip(row.id, "no-blob", null, null);
           return false;
         }
         const found = readMessage(bytes).messageId;
@@ -568,7 +602,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
             : await messageIdHash(this.#env.BLOB_SECRET, mailbox, messageId);
         const [held] = sql.exec("SELECT 1 FROM messages WHERE mid_hash = ?", midHash);
         if (held !== undefined) {
-          this.#skip(row.id, "held-message-id", midHash);
+          this.#skip(row.id, "held-message-id", midHash, row.blob);
           return false;
         }
         this.#ctx.storage.transactionSync(() => {
@@ -587,7 +621,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         return true;
       } catch (error) {
         console.error(`imap mailbox: delivery ${row.id}`, error);
-        this.#skip(row.id, "unreadable", null);
+        this.#skip(row.id, "unreadable", null, null);
         return false;
       }
     }
@@ -707,8 +741,15 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const { storage } = this.#ctx;
       const { sql } = storage;
       sql.exec("INSERT OR IGNORE INTO sessions (name) VALUES (?)", session);
-      await this.#pull();
-      if ((await storage.getAlarm()) === null) await storage.setAlarm(time() + MAILBOX_ALARM_MS);
+      // A pull can skip a repeat and then fail, and the sweep still has to be armed.
+      try {
+        await this.#pull();
+      } finally {
+        await this.#arm();
+      }
+      const chain = time() + MAILBOX_ALARM_MS;
+      const set = await storage.getAlarm();
+      if (set === null || set > chain) await storage.setAlarm(chain);
       const [sequence] = sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'messages'");
       return {
         uidValidity: Number(this.#meta("uid_validity")),
@@ -732,10 +773,13 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       ].map((row) => messageRowSchema.parse(row));
     }
 
-    /** Form 01a19daa: expunge hides and does not erase, so the blob is served, expunged or not. */
+    /** Served until erased; an erased row answers null without asking R2. */
     async bytes(uid: number): Promise<Uint8Array | null> {
-      const [row] = this.#ctx.storage.sql.exec("SELECT blob FROM messages WHERE uid = ?", uid);
-      if (row === undefined) return null;
+      const [row] = this.#ctx.storage.sql.exec(
+        "SELECT blob, erased FROM messages WHERE uid = ?",
+        uid,
+      );
+      if (row === undefined || row["erased"] === 1) return null;
       const object = await this.#env.MAIL_BLOBS.get(String(row["blob"]));
       return object === null ? null : new Uint8Array(await object.arrayBuffer());
     }
@@ -753,17 +797,108 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       this.#tellLater();
     }
 
-    /** Form 01a19daa: hides the rows and keeps them; an empty list, which every CLOSE sends, does nothing. */
+    /** Form 01a19daa: hides the rows, and the alarm erases them after the window; an empty list, which every CLOSE sends, does nothing. */
     async expunge(uids: number[]): Promise<void> {
       if (uids.length === 0) return;
       this.#ctx.storage.transactionSync(() => {
         this.#ctx.storage.sql.exec(
-          "UPDATE messages SET expunged = 1 WHERE uid IN (SELECT value FROM json_each(?))",
+          "UPDATE messages SET expunged = 1, expunged_at = ? WHERE expunged = 0 AND uid IN (SELECT value FROM json_each(?))",
+          time(),
           JSON.stringify(uids),
         );
         this.#owe();
       });
+      await this.#arm();
       this.#tellLater();
+    }
+
+    /** The retention rule, as one instant; null means none. Read when the alarm runs, not at expunge. */
+    async setRetention(until: number | null): Promise<void> {
+      // A value with no end is not a rule: stored, NaN would hold nothing while its caller believed it did.
+      if (until !== null && !Number.isFinite(until)) {
+        throw new RangeError(`retention ends at a finite instant or null, not ${until}`);
+      }
+      const { sql } = this.#ctx.storage;
+      if (until === null) sql.exec("DELETE FROM meta WHERE k = 'retain-until'");
+      else sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('retain-until', ?)", String(until));
+      await this.#arm();
+    }
+
+    /** When the next erase is due, a rule pushing it out; null when nothing waits. */
+    #eraseDue(): number | null {
+      const [row] = this.#ctx.storage.sql.exec(
+        `SELECT MIN(due) AS due FROM (
+           SELECT expunged_at + ? AS due FROM messages WHERE expunged = 1 AND erased = 0
+           UNION ALL SELECT skipped_at AS due FROM skipped WHERE blob IS NOT NULL)`,
+        ERASE_WINDOW_MS,
+      );
+      const due = row?.["due"];
+      if (typeof due !== "number") return null;
+      return Math.max(due, Number(this.#meta("retain-until") ?? 0));
+    }
+
+    /** Moves the alarm in to what is due, since only a session keeps the 300 s chain going. */
+    async #arm(): Promise<void> {
+      const { storage } = this.#ctx;
+      const due = this.#eraseDue();
+      if (due === null) return;
+      const set = await storage.getAlarm();
+      if (set === null || due < set) await storage.setAlarm(due);
+    }
+
+    /**
+     * One batch, in the order that survives a crash at any step. D1 first: an R2 delete first lets a
+     * redelivery's put land, its record conflict with the old row, and the row go, leaving an object
+     * nothing names. The row is marked last, so a crash repeats the batch, and both deletes are
+     * idempotent. It says whether more may be waiting.
+     */
+    async #eraseBatch(): Promise<boolean> {
+      const { sql } = this.#ctx.storage;
+      const now = time();
+      if (Number(this.#meta("retain-until") ?? 0) > now) return false;
+      const rows = [
+        ...sql.exec(
+          "SELECT uid, delivery, blob FROM messages WHERE expunged = 1 AND erased = 0 AND expunged_at + ? <= ? ORDER BY expunged_at LIMIT ?",
+          ERASE_WINDOW_MS,
+          now,
+          ERASE_BATCH,
+        ),
+      ];
+      const skips = [
+        ...sql.exec(
+          "SELECT delivery, blob FROM skipped WHERE blob IS NOT NULL AND skipped_at <= ? LIMIT ?",
+          now,
+          ERASE_BATCH - rows.length,
+        ),
+      ];
+      if (rows.length + skips.length === 0) return false;
+      const ids = [...rows, ...skips].map((row) => String(row["delivery"]));
+      const keys = [...rows, ...skips].map((row) => String(row["blob"]));
+      const live = [
+        ...sql.exec(
+          "SELECT blob FROM messages WHERE erased = 0 AND expunged = 0 AND blob IN (SELECT value FROM json_each(?))",
+          JSON.stringify(keys),
+        ),
+      ];
+      const kept = new Set(live.map((row) => String(row["blob"])));
+      // Work can fall due during the alarm's own pull, after it chose the next alarm. So before the
+      // first delete the retry is at most 30 s out, or a failure here could leave none.
+      const retry = now + ERASE_RETRY_MS;
+      const set = await this.#ctx.storage.getAlarm();
+      if (set === null || set > retry) await this.#ctx.storage.setAlarm(retry);
+      await d1Deliveries(this.#env.MAIL_DB).erase(ids);
+      await r2Blobs(this.#env.MAIL_BLOBS).erase(keys.filter((key) => !kept.has(key)));
+      this.#ctx.storage.transactionSync(() => {
+        sql.exec(
+          "UPDATE messages SET erased = 1 WHERE uid IN (SELECT value FROM json_each(?))",
+          JSON.stringify(rows.map((row) => Number(row["uid"]))),
+        );
+        sql.exec(
+          "DELETE FROM skipped WHERE delivery IN (SELECT value FROM json_each(?))",
+          JSON.stringify(skips.map((row) => String(row["delivery"]))),
+        );
+      });
+      return rows.length + skips.length === ERASE_BATCH;
     }
 
     /** Form 01a19daa: a session that ended is not told again. */
@@ -836,24 +971,37 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
 
     /** Form 01a19daa: receiving says a delivery was recorded; the mailbox pulls it. */
     async ping(): Promise<void> {
-      await this.#pull();
+      try {
+        await this.#pull();
+      } finally {
+        await this.#arm();
+      }
     }
 
     /**
      * Form 01a19daa: the next alarm is set first, so a D1 outage cannot end the chain once Cloudflare's
-     * retries stop; so a lost ping delays mail by minutes, not forever. Then it pulls and tells what is owed.
+     * retries stop; so a lost ping delays mail by minutes, not forever. With an erase due it is set
+     * much sooner, so a kill during the batch resumes in 30 seconds. Then it pulls, tells what is
+     * owed, and runs one erase batch.
      */
     async alarm(): Promise<void> {
+      const now = time();
       const [registered] = this.#ctx.storage.sql.exec("SELECT 1 FROM sessions LIMIT 1");
-      if (registered !== undefined) {
-        await this.#ctx.storage.setAlarm(time() + MAILBOX_ALARM_MS);
-      }
+      const due = this.#eraseDue();
+      if (due !== null && due <= now) await this.#ctx.storage.setAlarm(now + ERASE_RETRY_MS);
+      else if (registered !== undefined) await this.#ctx.storage.setAlarm(now + MAILBOX_ALARM_MS);
       try {
         await this.#pull();
       } catch (error) {
         console.error("imap mailbox: pull failed", error);
       }
       if (this.#meta("tell-owed") !== null) this.#tellLater();
+      try {
+        if (await this.#eraseBatch()) await this.#ctx.storage.setAlarm(time() + 1);
+        else await this.#arm();
+      } catch (error) {
+        console.error("imap mailbox: erase failed", error);
+      }
     }
   }
 

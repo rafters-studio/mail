@@ -34,3 +34,20 @@ test("one command buffered past MAX_LITERAL plus MAX_LINE gets the BYE and leave
   expect(session.closed()).toBe(true);
   expect(session.snapshot().buffer).toBe("");
 });
+
+test("a FETCH with one message left, or that names none, is not refused", async () => {
+  const store = memoryStore();
+  const session = createImapSession({
+    store: {
+      ...store,
+      bytes: async (account, mailbox, uid) =>
+        uid === 1 ? null : store.bytes(account, mailbox, uid),
+    },
+  });
+  await session.receive(latin1(`${LOGIN}S SELECT INBOX\r\n`));
+  const say = async (line: string) => binary(await session.receive(latin1(`${line}\r\n`)));
+  expect(await say("b FETCH 1:2 (BODY.PEEK[TEXT])")).toMatch(
+    /^\* 2 FETCH [\s\S]*b OK FETCH completed\r\n$/,
+  );
+  expect(await say("c UID FETCH 99 (BODY.PEEK[])")).toBe("c OK UID FETCH completed\r\n");
+});

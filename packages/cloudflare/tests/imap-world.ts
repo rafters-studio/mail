@@ -166,19 +166,22 @@ export function d1World() {
     prepare: (sql) => {
       counts.queries += 1;
       return {
-        bind: (...values) => ({
-          first: async () => {
-            const row = db.prepare(sql).get(...values);
-            return row === undefined ? null : { ...row };
-          },
-          run: async () => db.prepare(sql).run(...values),
-          all: async () => ({
-            results: db
-              .prepare(sql)
-              .all(...values)
-              .map((row) => ({ ...row })),
-          }),
-        }),
+        bind: (...values) => {
+          if (values.length > MAX_PARAMETERS) throw new Error("too many SQL variables");
+          return {
+            first: async () => {
+              const row = db.prepare(sql).get(...values);
+              return row === undefined ? null : { ...row };
+            },
+            run: async () => db.prepare(sql).run(...values),
+            all: async () => ({
+              results: db
+                .prepare(sql)
+                .all(...values)
+                .map((row) => ({ ...row })),
+            }),
+          };
+        },
       };
     },
   };
@@ -203,6 +206,10 @@ export function box(
   const env: ImapBindings = {
     MAIL_DB: d.d1,
     MAIL_BLOBS: {
+      put: async (key, value) => void blobs.set(key, value),
+      delete: async (keys) => {
+        for (const key of [keys].flat()) blobs.delete(key);
+      },
       get: async (key) => {
         await hold.blob();
         const bytes = blobs.get(key);
@@ -291,6 +298,9 @@ export function world() {
     put: async (key: string, value: Uint8Array) => {
       blobs.set(key, Uint8Array.from(value));
     },
+    delete: async (keys: string | string[]) => {
+      for (const key of [keys].flat()) blobs.delete(key);
+    },
     get: async (key: string) => {
       const bytes = blobs.get(key);
       return bytes === undefined
@@ -307,6 +317,7 @@ export function world() {
       bytes: (uid) => box.bytes(uid),
       setFlags: (uid, flags) => box.setFlags(uid, flags),
       expunge: (uids) => box.expunge(uids),
+      setRetention: (until) => box.setRetention(until),
       forget: (session) => box.forget(session),
       ping: () => box.ping(),
       register: (session) => box.register(session),
