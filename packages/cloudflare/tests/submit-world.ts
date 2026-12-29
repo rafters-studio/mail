@@ -4,6 +4,7 @@ import { vi } from "vite-plus/test";
 import {
   type D1Like,
   type DurableObjectStateLike,
+  imapWorker,
   submitObject,
   type SubmitBindings,
 } from "../src/index.ts";
@@ -105,8 +106,11 @@ INSERT INTO addresses (local, domain, mailbox) VALUES ('sean', 'rafters.studio',
     const opened = await box.open("INBOX", "pull");
     return opened?.messages.length;
   };
-  /** A new connection: an object on its own state, past its greeting. */
-  const connect = async () => {
+  /**
+   * A new connection: an object on its own state, past its greeting. With `front`, the request goes
+   * through the Worker, with the bridge's secret, and the Worker reaches the object.
+   */
+  const connect = async (front = false) => {
     const own: Log = [];
     const state = fakeState({ hex: "submit" }, own);
     const client = fakeSocket();
@@ -119,11 +123,20 @@ INSERT INTO addresses (local, domain, mailbox) VALUES ('sean', 'rafters.studio',
       },
     );
     const conn = { object: new SubmitSession(state.ctx, env), state, server, own };
-    const response = await conn.object.fetch(
-      new Request("https://mail.example/submit", {
-        headers: { "X-Client-Address": "203.0.113.9" },
-      }),
-    );
+    const request = new Request("https://mail.example/submit", {
+      headers: {
+        "X-Client-Address": "203.0.113.9",
+        authorization: "Bearer secret",
+        upgrade: "websocket",
+      },
+    });
+    const reached = namespace(() => ({
+      fetch: (given: Request) => conn.object.fetch(given),
+      revoked: async () => 0,
+    }));
+    const response = front
+      ? await imapWorker().fetch(request, { ...env, SUBMIT_SESSION: reached })
+      : await conn.object.fetch(request);
     const octets = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0)).buffer;
     /** One frame from the client. */
     const frame = (text: string) => conn.object.webSocketMessage(server.socket, octets(text));
