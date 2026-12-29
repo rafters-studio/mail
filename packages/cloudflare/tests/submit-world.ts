@@ -40,7 +40,6 @@ export const input = (
   to: ["a@x.example"],
   bytes: BYTES,
   holdKey: "h1@hold.invalid",
-  blobKey: "sha256/k1",
   messageId: "v1@rafters.studio",
   subject: "Hi",
   ...over,

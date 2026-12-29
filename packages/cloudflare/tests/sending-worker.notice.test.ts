@@ -30,6 +30,7 @@ const bound = (w: World) => ({
   MAIL_DB: w.env.MAIL_DB,
   MAIL_BLOBS: w.r2,
   IMAP_MAILBOX: w.env.IMAP_MAILBOX,
+  BLOB_SECRET: "secret",
 });
 /** The Worker hears these events through its webhook. */
 const hear = (
@@ -159,6 +160,16 @@ describe("a later bounce", () => {
       expect((await hear(env, BOUNCE)).status).toBe(200);
     }
     expect(w.rows("SELECT event_id FROM send_events")).toEqual([{ event_id: "e1" }]);
+    expect(notices(w)).toEqual([]);
+  });
+
+  test("with no secret, an event that is no bounce is recorded, and a bounce fails", async () => {
+    const w = await sent();
+    const { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX } = bound(w);
+    const unset = { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX };
+    expect((await hear(unset, { ...BOUNCE, kind: "delayed" })).status).toBe(200);
+    expect(w.rows("SELECT event_id FROM send_events")).toEqual([{ event_id: "e1" }]);
+    await expect(hear(unset, { ...BOUNCE, eventId: "e2" })).rejects.toThrow("BLOB_SECRET");
     expect(notices(w)).toEqual([]);
   });
 });

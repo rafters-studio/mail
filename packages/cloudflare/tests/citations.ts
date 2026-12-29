@@ -7,6 +7,7 @@ const ROOT = new URL("../", import.meta.url);
 // The citation the form's file table gives each file (forms 01a19a5c, 01a19d25, 01a19daa and 01a19de8, Where the code lives).
 const CITATIONS: Record<string, string> = {
   "src/r2.ts": "Cloudflare R2 Workers API",
+  "src/keys.ts": "RFC 2104",
   "src/d1.ts": "Cloudflare D1 Workers API",
   "src/worker.ts": "Cloudflare Email Workers runtime API",
   "src/index.ts": "form 01a19a5c",

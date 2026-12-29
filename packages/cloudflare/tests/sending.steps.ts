@@ -197,6 +197,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         MAIL_DB: world.env.MAIL_DB,
         MAIL_BLOBS: world.r2,
         IMAP_MAILBOX: world.env.IMAP_MAILBOX,
+        BLOB_SECRET: "secret",
       });
     });
 

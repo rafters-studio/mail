@@ -24,10 +24,32 @@ describe("createReceiver", () => {
     const receive = createReceiver({
       directory: seedDirectory(),
       blobs: store.ports.blobs,
+      blobKey: store.ports.blobKey,
       deliveries: { record: () => Promise.reject(failure) },
     });
     await expect(receive(delivery(["sean@rafters.studio"]))).rejects.toBe(failure);
     expect(store.blobs.size).toBe(1);
+  });
+
+  test("a blob store that fails on the second put leaves no record for either mailbox", async () => {
+    const store = memoryStore();
+    const failure = new Error("the bucket is down");
+    let puts = 0;
+    const receive = createReceiver({
+      directory: seedDirectory(),
+      ...store.ports,
+      blobs: {
+        put: async (key, bytes) => {
+          puts += 1;
+          if (puts === 2) throw failure;
+          await store.ports.blobs.put(key, bytes);
+        },
+      },
+    });
+    const both = delivery(["sean@rafters.studio", "support@rafters.studio"]);
+    await expect(receive(both)).rejects.toBe(failure);
+    expect(store.blobs.size).toBe(1);
+    expect(store.rows.size).toBe(0);
   });
 
   test("without a random, a record id is still a UUIDv7 of the receipt time", async () => {

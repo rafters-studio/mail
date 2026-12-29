@@ -1,6 +1,7 @@
 // What the submission tests run against (form 01a19de8, Tests): a session over fake ports that record
 // what reached them, driven by binary text, and a message sent through it whole.
 import { binary } from "../../src/read/index.ts";
+import { digest } from "../../src/receive/digest.ts";
 import type { Outcome } from "../../src/send/index.ts";
 import {
   createSubmission,
@@ -42,6 +43,7 @@ export function fakePorts(overrides: Partial<SubmitPorts> = {}): Fake {
         (recipient): Outcome => ({ recipient, kind: "accepted", providerId: null, text: null }),
       );
     },
+    holdHash: async (_mailbox, input) => digest(input),
     notify: async (mailbox, bytes, to) => {
       notices.push({ mailbox, bytes, to });
     },

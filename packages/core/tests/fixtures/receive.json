@@ -6,11 +6,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",
@@ -26,11 +26,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",
@@ -46,11 +46,14 @@
         "mailboxes": ["mbx-sean", "mbx-support"]
       }
     ],
-    "blobs": ["sha256/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426"],
+    "blobs": [
+      "mbx-sean/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426",
+      "mbx-support/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426"
+    ],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426",
+        "blob": "mbx-sean/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",
@@ -59,7 +62,7 @@
       },
       {
         "id": "019caf7e-0e80-7a0b-8c0d-0e0f10111213",
-        "blob": "sha256/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426",
+        "blob": "mbx-support/1eb825437f2084bafbff7f0ccb215b38997b2f9a2efe5d21afe43e5421757426",
         "mailbox": "mbx-support",
         "mail_from": "mary@example.com",
         "rcpt_to": "support@rafters.studio",
@@ -75,11 +78,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "S.e.a.n@Rafters.Studio",
@@ -95,11 +98,11 @@
         "mailboxes": ["mbx-lists"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-lists/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-lists/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-lists",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean+lists@rafters.studio",
@@ -115,11 +118,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "se.an+receipts.2026@rafters.studio",
@@ -135,11 +138,11 @@
         "mailboxes": ["mbx-ops"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-ops/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-ops/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-ops",
         "mail_from": "mary@example.com",
         "rcpt_to": "PostMaster@rafters.studio",
@@ -155,11 +158,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "anyone@EXEMPLÉ.FR",
@@ -204,11 +207,11 @@
         "mailboxes": ["mbx-support"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-support/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-support/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-support",
         "mail_from": "mary@example.com",
         "rcpt_to": "support@rafters.studio",
@@ -224,11 +227,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": null,
         "rcpt_to": "sean@rafters.studio",
@@ -248,11 +251,11 @@
         "mailboxes": ["mbx-sean"]
       }
     ],
-    "blobs": ["sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
+    "blobs": ["mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b"],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",
@@ -273,13 +276,13 @@
       }
     ],
     "blobs": [
-      "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
-      "sha256/0fe5f5311108f9facc0b5a86abca0a50da1a4e3e64afbeef613b57fe064f5124"
+      "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+      "mbx-sean/0fe5f5311108f9facc0b5a86abca0a50da1a4e3e64afbeef613b57fe064f5124"
     ],
     "rows": [
       {
         "id": "019caf7e-0e80-7001-8203-040506070809",
-        "blob": "sha256/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
+        "blob": "mbx-sean/56256d5ce9ab71f847f0e609fe1aed13f3e4b59aec4740424fbb26991d9ab30b",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",
@@ -288,7 +291,7 @@
       },
       {
         "id": "019caf7e-0e80-7a0b-8c0d-0e0f10111213",
-        "blob": "sha256/0fe5f5311108f9facc0b5a86abca0a50da1a4e3e64afbeef613b57fe064f5124",
+        "blob": "mbx-sean/0fe5f5311108f9facc0b5a86abca0a50da1a4e3e64afbeef613b57fe064f5124",
         "mailbox": "mbx-sean",
         "mail_from": "mary@example.com",
         "rcpt_to": "sean@rafters.studio",

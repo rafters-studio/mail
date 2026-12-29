@@ -18,6 +18,7 @@ export type QueueBatch = {
 export type SendingBindings = {
   MAIL_DB: D1Like;
   MAIL_BLOBS?: R2Like;
+  BLOB_SECRET?: string; // a later bounce keys its notice by the same rule
   IMAP_MAILBOX?: NamespaceOf<Pick<MailboxStub, "ping">>;
 };
 // Each webhook handles its own path, /webhooks/<key>, and returns the events to record,
@@ -71,9 +72,11 @@ LIMIT 1`,
  * used, with a line logged, since a notice must never reach another person.
  */
 async function tell(event: SendEvent, env: SendingBindings, time: () => number): Promise<void> {
-  const { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX } = env;
+  const { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX, BLOB_SECRET } = env;
   if (MAIL_BLOBS === undefined || IMAP_MAILBOX === undefined) return;
   if (event.kind !== "bounced" && event.kind !== "failed") return;
+  if (BLOB_SECRET === undefined)
+    throw new Error("sending: BLOB_SECRET is required to tell a person of a bounce");
   const row = await traced(MAIL_DB, event);
   if (row === null) {
     const message = `sending: no send for event ${event.provider} ${event.eventId}`;
@@ -97,9 +100,8 @@ async function tell(event: SendEvent, env: SendingBindings, time: () => number):
     random: (into) => crypto.getRandomValues(into),
     now: () => new Date(time()),
   });
-  await deliverNotice({ MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX }, mailbox, notice, person, {
-    now: time,
-  });
+  const bound = { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX, BLOB_SECRET };
+  await deliverNotice(bound, mailbox, notice, person, { now: time });
 }
 
 /** Form 01a19d25 and form 01a19de8: an event is recorded, and then its person told. */

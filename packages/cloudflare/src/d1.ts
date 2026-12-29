@@ -66,23 +66,16 @@ export function d1Directory(db: D1Like): Directory {
 /**
  * Form 01a19a5c, Storage on Cloudflare: a second row for the same (blob, mailbox) does nothing,
  * so any number of invocations for one reception store one record.
+ * The sender and recipient are not stored: nothing reads them, and SQLite cannot erase text.
  */
 export function d1Deliveries(db: D1Like): Deliveries {
   return {
     record: async (row) => {
       await db
         .prepare(
-          "INSERT INTO deliveries (id, blob, mailbox, mail_from, rcpt_to, received_at, via) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (blob, mailbox) DO NOTHING",
+          "INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?) ON CONFLICT (blob, mailbox) DO NOTHING",
         )
-        .bind(
-          row.id,
-          row.blob,
-          row.mailbox,
-          row.mailFrom,
-          row.rcptTo,
-          row.receivedAt.toISOString(),
-          row.via,
-        )
+        .bind(row.id, row.blob, row.mailbox, row.receivedAt.toISOString(), row.via)
         .run();
     },
   };

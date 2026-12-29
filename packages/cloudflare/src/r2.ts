@@ -1,5 +1,6 @@
 // The blob store (Cloudflare R2 Workers API): put "Stores the given value and metadata under the
-// associated key." Each message's bytes go under their own SHA-256, unchanged, with no metadata.
+// associated key." Each mailbox's bytes go under their own keyed hash, unchanged, with no
+// metadata.
 import type { Blobs } from "@rafters/mail/receive";
 
 /** The part of R2Bucket the blob store uses. */

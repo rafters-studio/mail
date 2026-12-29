@@ -6,7 +6,6 @@ import { ZodError } from "zod";
 import { never } from "../encoding/never.ts";
 import type { Random } from "../message/index.ts";
 import { binary, readMessage } from "../read/index.ts";
-import { digest } from "../receive/digest.ts";
 import { domainName } from "../receive/recipient.ts";
 import type { Outcome } from "../send/index.ts";
 import { UNSAFE_ADDRESS } from "../send/unsafe.ts";
@@ -320,7 +319,12 @@ export function startSession(env: {
     }
     const at = now();
     const day = hasDate(read) ? "" : at.toISOString().slice(0, 10);
-    const hash = await digest(holdInput(mailbox, bytes, day));
+    let hash: string;
+    try {
+      hash = await ports.holdHash(mailbox, holdInput(mailbox, bytes, day));
+    } catch {
+      return TRY_AGAIN;
+    }
     const sent = asSent(received, read, { hash, domain, at });
     if (sent.bytes.length > maxSize) return TOO_LARGE;
     const input: SubmitInput = {
@@ -329,7 +333,6 @@ export function startSession(env: {
       to,
       bytes: sent.bytes,
       holdKey: `${hash}@hold.invalid`,
-      blobKey: `sha256/${await digest(sent.bytes)}`,
       messageId: sent.messageId,
       subject: noticeSubject(read.subject ?? ""),
     };

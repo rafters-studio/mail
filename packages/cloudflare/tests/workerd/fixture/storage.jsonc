@@ -1,0 +1,31 @@
+{
+  "name": "storage-fixture",
+  "main": "storage.ts",
+  "compatibility_date": "2026-10-01",
+  // No BLOB_SECRET here: the test binds it, or leaves it unset.
+  "vars": { "SUBMIT_HOSTNAME": "smtp.fixture.test", "BRIDGE_SECRET": "fixture-secret" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "IMAP_SESSION", "class_name": "ImapSession" },
+      { "name": "IMAP_MAILBOX", "class_name": "ImapMailbox" },
+      { "name": "SUBMIT_SESSION", "class_name": "SubmitSession" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ImapSession", "ImapMailbox", "SubmitSession"] },
+  ],
+  "kv_namespaces": [{ "binding": "HANDED", "id": "00000000000070008000000000000002" }],
+  "d1_databases": [
+    {
+      "binding": "MAIL_DB",
+      "database_name": "storage",
+      "database_id": "00000000-0000-7000-8000-000000000001",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MAIL_BLOBS", "bucket_name": "storage" }],
+  "send_email": [{ "name": "EMAIL" }],
+  "queues": {
+    "producers": [{ "binding": "EVENTS", "queue": "storage-events" }],
+    "consumers": [{ "queue": "storage-events", "max_batch_timeout": 0 }],
+  },
+}

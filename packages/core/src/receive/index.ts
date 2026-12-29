@@ -6,7 +6,6 @@
 import { z } from "zod";
 import type { Random } from "../message/index.ts";
 import { uuidv7 } from "../message-id/uuidv7.ts";
-import { digest } from "./digest.ts";
 import { type Directory, findMailbox } from "./directory.ts";
 import { recipient } from "./recipient.ts";
 
@@ -42,10 +41,13 @@ export type Verdict =
   | { kind: "drop" }
   | { kind: "reject"; reason: "no-such-user" };
 
+/** Names one mailbox's copy of the bytes. The adapter holds the secret, so core never sees it. */
+export type BlobKey = (mailbox: string, bytes: Uint8Array) => Promise<string>;
+
 /** What is recorded beside the bytes: the envelope, for one mailbox. */
 export type DeliveryRow = {
   id: string; // uuidv7(receivedAt.getTime(), random)
-  blob: string; // "sha256/" and the lowercase hex digest of raw
+  blob: string; // what BlobKey gave for this mailbox and raw
   mailbox: string;
   mailFrom: string | null;
   rcptTo: string; // the envelope recipient, as given, that found this mailbox
@@ -67,6 +69,7 @@ export function createReceiver(ports: {
   directory: Directory;
   blobs: Blobs;
   deliveries: Deliveries;
+  blobKey: BlobKey;
   random?: Random;
 }): Receiver {
   const find = findMailbox(ports.directory);
@@ -83,12 +86,16 @@ export function createReceiver(ports: {
       if (found.enabled && !first.has(found.mailbox)) first.set(found.mailbox, to);
     }
     if (first.size === 0) return { kind: "drop" };
-    const blob = `sha256/${await digest(delivery.raw)}`;
-    await ports.blobs.put(blob, delivery.raw);
+    const keyed = new Map<string, string>();
+    for (const mailbox of first.keys()) {
+      const blob = await ports.blobKey(mailbox, delivery.raw);
+      await ports.blobs.put(blob, delivery.raw);
+      keyed.set(mailbox, blob);
+    }
     for (const [mailbox, rcptTo] of first) {
       await ports.deliveries.record({
         id: uuidv7(delivery.receivedAt.getTime(), random),
-        blob,
+        blob: String(keyed.get(mailbox)),
         mailbox,
         mailFrom: delivery.envelope.mailFrom,
         rcptTo,

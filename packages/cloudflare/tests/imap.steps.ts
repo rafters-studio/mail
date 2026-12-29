@@ -7,7 +7,8 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { imapWorker, type NamespaceOf, type SessionStub } from "../src/index.ts";
-import { idAt, mail, UpgradeResponse, world } from "./imap-world.ts";
+import { messageIdHash } from "../src/keys.ts";
+import { idAt, mail, MAILBOX, UpgradeResponse, world } from "./imap-world.ts";
 
 // A 25 MiB message read in a child process takes seconds, and sampling its peak the longest.
 vi.setConfig({ testTimeout: 120_000 });
@@ -407,16 +408,14 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       hostile = await child(pulled, "--max-old-space-size=128", "heap-pull.ts");
     });
 
-    Then("the mailbox opens, and the good delivery is there", () => {
+    Then("the mailbox opens, and the good delivery is there", async () => {
       expect(hostile.selected).toContain("* 5 EXISTS\r\n");
       expect(hostile.selected).toContain("A2 OK [READ-WRITE] SELECT completed\r\n");
-      expect(hostile.held).toEqual([
-        "fields@x.test",
-        "folded@x.test",
-        "parts@x.test",
-        "empty@x.test",
-        "good@x",
-      ]);
+      // The mailbox holds each Message-ID as its keyed hash (FR-MAIL-052).
+      const ids = ["fields@x.test", "folded@x.test", "parts@x.test", "empty@x.test", "good@x"];
+      expect(hostile.held).toEqual(
+        await Promise.all(ids.map((id) => messageIdHash("secret", MAILBOX, id))),
+      );
     });
   });
 

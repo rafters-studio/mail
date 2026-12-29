@@ -25,9 +25,7 @@ const session = createImapSession({ store });
 const command = (line: string) => session.receive(new TextEncoder().encode(`${line}\r\n`));
 await command("A1 LOGIN u p");
 const selected = new TextDecoder("latin1").decode(await command("A2 SELECT INBOX"));
-const held = b
-  .rows("SELECT message_id FROM messages ORDER BY delivery")
-  .map((r) => r["message_id"]);
+const held = b.rows("SELECT mid_hash FROM messages ORDER BY delivery").map((r) => r["mid_hash"]);
 
 const fetched = [];
 for (const [i, shape] of SHAPES.entries()) {

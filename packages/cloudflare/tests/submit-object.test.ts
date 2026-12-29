@@ -3,7 +3,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { binary } from "../../core/src/read/index.ts";
-import { bindingTransport } from "../src/index.ts";
+import { bindingTransport, blobKey } from "../src/index.ts";
+import { holdHash } from "../src/keys.ts";
 import { clock } from "./clock.ts";
 import { fakeState, gate, MAILBOX, migration, UpgradeResponse, USER } from "./imap-world.ts";
 import { BYTES, input, submitWorld, SubmitSession } from "./submit-world.ts";
@@ -54,6 +55,11 @@ afterEach(() => {
 });
 
 describe("ports.submit", () => {
+  test("the hold hash handed to the session is the keyed one", async () => {
+    const given = await submitWorld().ports().holdHash(MAILBOX, BYTES);
+    expect(given).toBe(await holdHash("secret", MAILBOX, BYTES));
+  });
+
   test("a send refused entirely keeps nothing but its link", async () => {
     const w = submitWorld();
     w.email.answer = () => ({ code: "E_RECIPIENT_SUPPRESSED", message: "no" });
@@ -163,7 +169,7 @@ describe("ports.submit", () => {
     expect(w.rows(`SELECT id FROM mailboxes WHERE id = '${SENT}'`)).toEqual([]);
     await w.ports().submit(input());
     expect(w.rows(`SELECT id FROM mailboxes WHERE id = '${SENT}'`)).toEqual([{ id: SENT }]);
-    expect(w.blobs.get("sha256/k1")).toEqual(BYTES);
+    expect(w.blobs.get(await blobKey("secret", SENT, BYTES))).toEqual(BYTES);
   });
 
   test("mayUse follows the directory's own row, tagged then untagged, and no fallback", async () => {
