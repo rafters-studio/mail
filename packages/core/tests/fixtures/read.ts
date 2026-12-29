@@ -9,6 +9,11 @@ export const FIXTURES = new URL("./read/", import.meta.url);
 
 export const encode = (text: string) => new TextEncoder().encode(text);
 
+/** The bytes of one read fixture, by its name without ".eml". */
+export function bytes(name: string): Uint8Array {
+  return new Uint8Array(readFileSync(new URL(`${name}.eml`, FIXTURES)));
+}
+
 /** Every read fixture, against golden.json. */
 export function everyFixture(): void {
   const golden = z
