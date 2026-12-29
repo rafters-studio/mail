@@ -30,7 +30,7 @@ const holding = (stored: Uint8Array): ImapStore => ({
   }),
   held: async () => [],
   bytes: async () => stored,
-  setFlags: async () => {},
+  setFlags: async () => [],
   expunge: async () => [],
 });
 

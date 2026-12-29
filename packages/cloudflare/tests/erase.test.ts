@@ -29,7 +29,7 @@ async function filled(n: number, expunged = n): Promise<Box> {
   for (let i = 0; i < n; i++) b.deliver(idAt(T + i, i), mail(`${i}@x`));
   await b.object.ping();
   // Every one is marked, so a test may expunge the rest later.
-  for (let uid = 1; uid <= n; uid++) await b.object.setFlags(uid, ["\\Deleted"]);
+  for (let uid = 1; uid <= n; uid++) await b.object.setFlags(uid, "replace", ["\\Deleted"]);
   await b.object.expunge(Array.from({ length: expunged }, (_, i) => i + 1));
   return b;
 }
@@ -250,7 +250,7 @@ describe("the sweep", () => {
     const first = idAt(T, 1);
     b.deliver(first, mail());
     await b.object.ping();
-    await b.object.setFlags(1, ["\\Deleted"]);
+    await b.object.setFlags(1, "replace", ["\\Deleted"]);
     await b.object.expunge([1]);
     clock.set(DUE);
     await b.object.alarm();
@@ -283,7 +283,7 @@ describe("the sweep", () => {
     const first = idAt(T, 1);
     b.deliver(first, mail("one@x"));
     await b.object.ping();
-    await b.object.setFlags(1, ["\\Deleted"]);
+    await b.object.setFlags(1, "replace", ["\\Deleted"]);
     await b.object.expunge([1]);
     clock.set(DUE);
     await b.object.alarm();

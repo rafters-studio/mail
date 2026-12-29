@@ -45,7 +45,7 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T + 1, 2), mail("two@x"));
     await b.object.ping();
     expect(await b.uids()).toEqual([1, 2]);
-    await b.object.setFlags(2, ["\\Deleted"]);
+    await b.object.setFlags(2, "replace", ["\\Deleted"]);
     await b.object.expunge([2]);
     b.deliver(idAt(T + 2, 3), mail("three@x"));
     await b.object.ping();
@@ -75,7 +75,7 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T, 1), mail("held@x"));
     b.deliver(idAt(T + 1, 2), mail("gone@x"));
     await b.object.ping();
-    await b.object.setFlags(2, ["\\Deleted"]);
+    await b.object.setFlags(2, "replace", ["\\Deleted"]);
     await b.object.expunge([2]);
     b.deliver(idAt(T + 2, 3), mail("held@x"));
     b.deliver(idAt(T + 3, 4), mail("gone@x"));
@@ -157,6 +157,28 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT * FROM waiting")).toEqual([]);
   });
 
+  test("a flag change is made to what the row holds, and one that changes nothing tells nobody", async () => {
+    const b = box();
+    b.deliver(idAt(T, 1), mail("one@x"));
+    await b.object.open("INBOX", "first");
+    const set = async (change: "add" | "remove" | "replace", ...flags: string[]) => {
+      await b.state.settled();
+      b.told.length = 0;
+      const now = await b.object.setFlags(1, change, flags);
+      await b.state.settled();
+      return [now, b.told.length];
+    };
+    expect(await set("add", "$Work", "\\Flagged")).toEqual([["$Work", "\\Flagged"], 1]);
+    expect(await set("add", "$work", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 1]);
+    expect(await set("add", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 0]);
+    expect(await set("remove", "$WORK")).toEqual([["\\Flagged", "\\Seen"], 1]);
+    expect(await set("remove", "\\Draft")).toEqual([["\\Flagged", "\\Seen"], 0]);
+    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 1]);
+    await b.object.setFlags(1, "add", ["\\Deleted"]);
+    await b.object.expunge([1]);
+    expect(await set("add", "\\Answered")).toEqual([["\\Draft", "\\Deleted", "\\Answered"], 1]);
+  });
+
   test("an empty expunge tells nobody, and a burst during a tell makes one more pass", async () => {
     const hold = { answer: async (): Promise<unknown> => true };
     const b = box(() => hold.answer());
@@ -170,9 +192,9 @@ describe("the mailbox object", () => {
     expect(b.told).toEqual([]);
     const release = gate<unknown>();
     hold.answer = () => release.promise;
-    await b.object.setFlags(1, ["\\Flagged"]);
-    await b.object.setFlags(1, ["\\Seen"]);
-    await b.object.setFlags(1, ["\\Draft"]);
+    await b.object.setFlags(1, "replace", ["\\Flagged"]);
+    await b.object.setFlags(1, "replace", ["\\Seen"]);
+    await b.object.setFlags(1, "replace", ["\\Draft"]);
     hold.answer = async () => true;
     release.open(true);
     await b.state.settled();
@@ -579,7 +601,7 @@ describe("what the mailbox holds when it removes decides", () => {
       const { w, say } = await allMarked();
       // The session has synced and picked its UIDs; the mark goes before they reach the mailbox.
       w.swap.mailbox.expunge = async (uids) => {
-        await w.mailbox().setFlags(2, []);
+        await w.mailbox().setFlags(2, "replace", []);
         return w.mailbox().expunge(uids);
       };
       expect(await say(`e ${command}`)).toBe(

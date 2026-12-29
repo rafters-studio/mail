@@ -23,7 +23,20 @@ export type ImapStore = {
   /** The named messages, in the order named, including any since expunged. */
   held(account: string, mailbox: string, uids: number[]): Promise<Held[]>;
   bytes(account: string, mailbox: string, uid: number): Promise<Uint8Array | null>;
-  setFlags(account: string, mailbox: string, uid: number, flags: string[]): Promise<void>;
+  /**
+   * Adds `flags` to the named message's, takes them from them, or replaces them with them
+   * (RFC 3501 6.4.6), and gives the flags it then holds. It changes what it holds at that moment, in
+   * one step, so a flag another client set since the session looked stays. Flags compare without
+   * case; those kept keep their order, and added ones follow in the order given. A message since
+   * expunged is still named, as in `held`.
+   */
+  setFlags(
+    account: string,
+    mailbox: string,
+    uid: number,
+    change: "add" | "remove" | "replace",
+    flags: string[],
+  ): Promise<string[]>;
   /**
    * Removes those of the named messages that are still marked \Deleted as it removes them, so one
    * un-marked since the session looked stays (FR-MAIL-024); gives the UIDs it removed.

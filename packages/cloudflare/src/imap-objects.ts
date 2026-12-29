@@ -59,7 +59,7 @@ export type MailboxStub = {
   open(mailbox: string, session: string): Promise<unknown>;
   held(uids: number[]): Promise<unknown>;
   bytes(uid: number): Promise<unknown>;
-  setFlags(uid: number, flags: string[]): Promise<unknown>;
+  setFlags(uid: number, change: FlagChange, flags: string[]): Promise<unknown>;
   expunge(uids: number[]): Promise<unknown>;
   setRetention(until: number | null): Promise<unknown>;
   forget(session: string): Promise<unknown>;
@@ -105,7 +105,7 @@ type MailboxObject = {
   open(mailbox: string, session: string): Promise<z.output<typeof openedSchema> | null>;
   held(uids: number[]): Promise<z.output<typeof heldSchema>[]>;
   bytes(uid: number): Promise<Uint8Array | null>;
-  setFlags(uid: number, flags: string[]): Promise<void>;
+  setFlags(uid: number, change: FlagChange, flags: string[]): Promise<string[]>;
   expunge(uids: number[]): Promise<number[]>;
   setRetention(until: number | null): Promise<void>;
   forget(session: string): Promise<void>;
@@ -199,6 +199,18 @@ const MAILBOX_TABLES = [
   "CREATE TABLE IF NOT EXISTS submit_sessions (name TEXT PRIMARY KEY)",
 ];
 const MESSAGE_COLUMNS = "uid, flags, internal_date, size";
+
+/** How `ImapStore.setFlags` changes a message's flags. */
+type FlagChange = Parameters<ImapStore["setFlags"]>[3];
+
+/** RFC 3501 6.4.6 over the flags held: compared without case, kept in order, added at the end. */
+function changed(held: string[], change: FlagChange, flags: string[]): string[] {
+  const has = (list: string[], flag: string): boolean =>
+    list.some((f) => f.toLowerCase() === flag.toLowerCase());
+  if (change === "add") return [...held, ...flags.filter((f) => !has(held, f))];
+  if (change === "remove") return held.filter((f) => !has(flags, f));
+  return flags;
+}
 
 /**
  * Form 01a19daa: what a session object has stored, read as binary text. The table is made on the
@@ -327,9 +339,8 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
           z.array(heldSchema).parse(await this.#mailbox(account).held(uids)),
         bytes: async (account, _mailbox, uid) =>
           bytesSchema.parse(await this.#mailbox(account).bytes(uid)),
-        setFlags: async (account, _mailbox, uid, flags) => {
-          await this.#mailbox(account).setFlags(uid, flags);
-        },
+        setFlags: async (account, _mailbox, uid, change, flags) =>
+          z.array(z.string()).parse(await this.#mailbox(account).setFlags(uid, change, flags)),
         expunge: async (account, _mailbox, uids) =>
           z.array(z.number()).parse(await this.#mailbox(account).expunge(uids)),
       };
@@ -786,17 +797,25 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       return object === null ? null : new Uint8Array(await object.arrayBuffer());
     }
 
-    /** Form 01a19daa: the row's flags change, and every session hears of it. */
-    async setFlags(uid: number, flags: string[]): Promise<void> {
-      this.#ctx.storage.transactionSync(() => {
-        this.#ctx.storage.sql.exec(
-          "UPDATE messages SET flags = ? WHERE uid = ?",
-          JSON.stringify(flags),
-          uid,
-        );
-        this.#owe();
+    /**
+     * Form 01a19daa: the row's flags change, from what it holds now, and every session hears of it.
+     * An add or a remove that changes nothing, as each read of a read message is, tells no one.
+     */
+    async setFlags(uid: number, change: FlagChange, flags: string[]): Promise<string[]> {
+      const { sql } = this.#ctx.storage;
+      const { next, wrote } = this.#ctx.storage.transactionSync(() => {
+        const [row] = sql.exec("SELECT flags FROM messages WHERE uid = ?", uid);
+        const held = z.array(z.string()).parse(JSON.parse(String(row?.["flags"] ?? "[]")));
+        const next = changed(held, change, flags);
+        const wrote = change === "replace" || next.join(" ") !== held.join(" ");
+        if (wrote) {
+          sql.exec("UPDATE messages SET flags = ? WHERE uid = ?", JSON.stringify(next), uid);
+          this.#owe();
+        }
+        return { next, wrote };
       });
-      this.#tellLater();
+      if (wrote) this.#tellLater();
+      return next;
     }
 
     /**

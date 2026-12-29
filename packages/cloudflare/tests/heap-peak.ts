@@ -91,7 +91,7 @@ const store: ImapStore = {
     sample();
     return octets;
   },
-  setFlags: (_account, _mailbox, uid, flags) => b.object.setFlags(uid, flags),
+  setFlags: (_account, _mailbox, uid, change, flags) => b.object.setFlags(uid, change, flags),
   expunge: (_account, _mailbox, uids) => b.object.expunge(uids),
 };
 const session = createImapSession({ store });
