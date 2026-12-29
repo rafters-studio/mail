@@ -2,6 +2,7 @@
 // tests/workerd/erase.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { d1Deliveries } from "../src/d1.ts";
+import { messageIdHash } from "../src/keys.ts";
 import { r2Blobs } from "../src/r2.ts";
 import { clock } from "./clock.ts";
 import { box, idAt, ImapMailbox, mail, MAILBOX, type Mailbox } from "./imap-world.ts";
@@ -285,7 +286,10 @@ describe("the sweep", () => {
     // Its row lands, and the batch that was running has deleted the object it put.
     redeliver(b, idAt(DUE, 2), `blob/${first}`);
     await b.object.ping();
-    expect(b.rows("SELECT reason FROM skipped")).toEqual([{ reason: "held-message-id" }]);
+    // Its bytes were never read, so the hash is the one the held message has.
+    expect(b.rows("SELECT reason, mid_hash FROM skipped")).toEqual([
+      { reason: "held-message-id", mid_hash: await messageIdHash("secret", MAILBOX, "one@x") },
+    ]);
     await b.object.alarm();
     expect(deliveries(b)).toBe(0);
     // So the next delivery of the same bytes records a row of its own, and is swept too.

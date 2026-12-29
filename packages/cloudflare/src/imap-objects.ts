@@ -576,9 +576,10 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const { sql } = this.#ctx.storage;
       // A key already held is a repeat whatever R2 has: an erase may just have taken the object this
       // row names, and a repeat is swept, where no-blob stays for good.
-      const [known] = sql.exec("SELECT 1 FROM messages WHERE blob = ?", row.blob);
+      const [known] = sql.exec("SELECT mid_hash FROM messages WHERE blob = ?", row.blob);
       if (known !== undefined) {
-        this.#skip(row.id, "held-message-id", null, row.blob);
+        const midHash = z.string().nullable().parse(known["mid_hash"]);
+        this.#skip(row.id, "held-message-id", midHash, row.blob);
         return false;
       }
       let bytes: Uint8Array | null;
