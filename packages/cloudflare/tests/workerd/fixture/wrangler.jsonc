@@ -3,7 +3,11 @@
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["unsafe_module"],
-  "vars": { "SUBMIT_HOSTNAME": "smtp.fixture.test", "BRIDGE_SECRET": "fixture-secret" },
+  "vars": {
+    "SUBMIT_HOSTNAME": "smtp.fixture.test",
+    "BRIDGE_SECRET": "fixture-secret",
+    "BLOB_SECRET": "fixture-secret",
+  },
   "durable_objects": {
     "bindings": [
       { "name": "IMAP_SESSION", "class_name": "ImapSession" },

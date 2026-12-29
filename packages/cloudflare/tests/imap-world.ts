@@ -245,6 +245,7 @@ export function box(
       },
     },
     BRIDGE_SECRET: "secret",
+    BLOB_SECRET: "secret",
   };
   const object: Mailbox = new Mailbox(state.ctx, env);
   const deliver = (id: string, bytes: Uint8Array | null) => {
@@ -252,9 +253,9 @@ export function box(
     if (bytes !== null) blobs.set(blob, bytes);
     d.db
       .prepare(
-        "INSERT INTO deliveries (id, blob, mailbox, rcpt_to, received_at, via) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(id, blob, MAILBOX, "sean@rafters.studio", "2026-03-02T17:00:00.000Z", "cloudflare");
+      .run(id, blob, MAILBOX, "2026-03-02T17:00:00.000Z", "cloudflare");
   };
   const rows = (sql: string) => [...state.mem.sql.exec(sql)];
   const uids = async () =>
@@ -340,6 +341,7 @@ export function world() {
     IMAP_SESSION: sessions,
     IMAP_MAILBOX: mailboxes,
     BRIDGE_SECRET: "secret",
+    BLOB_SECRET: "secret",
   });
   const mailboxObject: Mailbox = new ImapMailbox(mailboxState.ctx, env());
   let count = 0;
@@ -350,9 +352,9 @@ export function world() {
     if (bytes !== null) blobs.set(blob, bytes);
     d.db
       .prepare(
-        "INSERT INTO deliveries (id, blob, mailbox, rcpt_to, received_at, via) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(id, blob, mailbox, USER, "2026-03-02T17:00:00.000Z", "cloudflare");
+      .run(id, blob, mailbox, "2026-03-02T17:00:00.000Z", "cloudflare");
   };
 
   /** A new connection: a session object on its own state, past its greeting. */

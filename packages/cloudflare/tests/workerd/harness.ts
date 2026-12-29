@@ -6,10 +6,19 @@ export type Fixture = Awaited<ReturnType<typeof unstable_startWorker>>;
 type Plain = Record<string, { type: "plain_text"; value: string }>;
 
 /** A fixture Worker on local workerd, on a free port. The caller disposes it. */
-export async function startFixture(config: URL, bindings: Plain = {}): Promise<Fixture> {
+export async function startFixture(
+  config: URL,
+  bindings: Plain = {},
+  state: { persist?: false } = {},
+): Promise<Fixture> {
   const worker = await unstable_startWorker({
     config: fileURLToPath(config),
-    dev: { server: { hostname: "127.0.0.1", port: 0 }, inspector: false, logLevel: "error" },
+    dev: {
+      server: { hostname: "127.0.0.1", port: 0 },
+      inspector: false,
+      logLevel: "error",
+      ...state,
+    },
     bindings,
   });
   await worker.ready;

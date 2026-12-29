@@ -1,7 +1,7 @@
 -- RFC 5321 4.5.1: "Any system that includes an SMTP server supporting mail
 -- relaying or delivery MUST support the reserved mailbox postmaster". Every domain names its
--- postmaster mailbox; the bytes live in R2 under their SHA-256, and deliveries records which
--- mailbox each copy is for.
+-- postmaster mailbox; the bytes live in R2 under a keyed hash, per mailbox, and deliveries
+-- records which mailbox each copy is for.
 CREATE TABLE mailboxes (
   id TEXT PRIMARY KEY,
   mask_form TEXT NOT NULL DEFAULT 'words-digits' CHECK (mask_form IN ('words', 'words-digits')),
@@ -28,8 +28,6 @@ CREATE TABLE deliveries (
   id TEXT PRIMARY KEY,
   blob TEXT NOT NULL,
   mailbox TEXT NOT NULL REFERENCES mailboxes(id),
-  mail_from TEXT,
-  rcpt_to TEXT NOT NULL,
   received_at TEXT NOT NULL,
   via TEXT NOT NULL,
   UNIQUE (blob, mailbox)

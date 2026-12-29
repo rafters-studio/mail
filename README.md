@@ -54,7 +54,7 @@ written.messageId; // the Message-ID it was written with
 
 `mail.replyTo(parent)` and `mail.forward(parent)` take the message being answered or passed on, given as a `parentSchema` value. A reply writes `In-Reply-To` and `References` from the parent and quotes it; a forward shows the original in full under a separator, and attaches it when asked and it is 7bit. A message the writer cannot write throws `MailWriteError` with a `code` and the `field` at fault, before anything is written.
 
-More in [docs/getting-started.md](docs/getting-started.md) and [docs/architecture.md](docs/architecture.md).
+More in [docs/getting-started.md](docs/getting-started.md), [docs/architecture.md](docs/architecture.md) and [docs/storage.md](docs/storage.md).
 
 ## Development
 

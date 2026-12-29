@@ -32,7 +32,6 @@ export type SubmitInput = {
   to: string[];
   bytes: Uint8Array; // as sent: Bcc gone, any missing field written
   holdKey: string; // a MessageId, see The hold
-  blobKey: string; // "sha256/" and the hex digest of bytes
   messageId: string; // the visible Message-ID, for the submissions row
   subject: string; // decoded and normalised, as Notices says
 };
@@ -45,6 +44,9 @@ export type SubmitPorts = {
   // Sends and keeps. One Outcome per recipient, in envelope order, a held one from its recorded row.
   // Never throws for a provider's answer. May throw TypeError for input the sender refuses.
   submit(input: SubmitInput): Promise<Outcome[]>;
+  // The hold's hash of `input` (see holdInput), lowercase hex, the same for the same input. Core has
+  // no secret, so the host keys it. A throw answers 451.
+  holdHash(mailbox: string, input: Uint8Array): Promise<string>;
   // Delivers a notice to the mailbox's INBOX. A throw is logged by the session and never changes a reply.
   notify(mailbox: string, bytes: Uint8Array, to: string): Promise<void>;
 };

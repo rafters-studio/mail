@@ -304,14 +304,28 @@ describe("the message", () => {
     expect(readMessage).toHaveBeenCalledTimes(1);
   });
 
-  test("the hold key is a Message-ID, and the blob key the digest of what is sent", async () => {
-    const fake = fakePorts();
+  test("the hold key is the host's hash, and so is the left side of a Message-ID it writes", async () => {
+    const asked: string[] = [];
+    const fake = fakePorts({
+      holdHash: async (mailbox) => {
+        asked.push(mailbox);
+        return "host-hash";
+      },
+    });
+    await answerTo(fake, `${FROM}Date: Mon, 2 Mar 2026 10:00:00 -0700\r\n\r\nBody\r\n`);
     await answerTo(fake, MESSAGE);
-    const [input] = fake.submitted;
-    expect(input?.holdKey).toMatch(/^[0-9a-f]{64}@hold\.invalid$/);
-    expect(input?.blobKey).toMatch(/^sha256\/[0-9a-f]{64}$/);
-    expect(input?.messageId).toBe("kept@rafters.studio");
-    expect(sentText(input)).toBe(MESSAGE);
+    const [written, kept] = fake.submitted;
+    expect(asked).toEqual(["box", "box"]);
+    expect(written?.holdKey).toBe("host-hash@hold.invalid");
+    expect(written?.messageId).toBe("host-hash@rafters.studio");
+    expect(kept?.messageId).toBe("kept@rafters.studio");
+    expect(sentText(kept)).toBe(MESSAGE);
+  });
+
+  test("a hold hash that throws answers 451, and nothing is submitted", async () => {
+    const fake = fakePorts({ holdHash: down });
+    expect(await answerTo(fake, MESSAGE)).toBe("451 Try again\r\n");
+    expect(fake.submitted).toEqual([]);
   });
 
   test("identical bytes with no Date are held the same day and new on a later one", async () => {

@@ -5,6 +5,7 @@
 import { createReceiver } from "@rafters/mail/receive";
 import { type D1Like, d1Deliveries, d1Directory } from "./d1.ts";
 import type { MailboxStub, NamespaceOf } from "./imap-objects.ts";
+import { blobKey } from "./keys.ts";
 import { type R2Like, r2Blobs } from "./r2.ts";
 
 /** The parts of Cloudflare's ForwardableEmailMessage the Worker uses; headers is never read. */
@@ -20,6 +21,7 @@ export type CloudflareMessage = {
 export type Bindings = {
   MAIL_DB: D1Like;
   MAIL_BLOBS: R2Like;
+  BLOB_SECRET: string;
   IMAP_MAILBOX?: NamespaceOf<Pick<MailboxStub, "ping">>;
 };
 
@@ -43,6 +45,7 @@ export function emailWorker(): {
         directory: d1Directory(env.MAIL_DB),
         blobs: r2Blobs(env.MAIL_BLOBS),
         deliveries: d1Deliveries(env.MAIL_DB),
+        blobKey: (mailbox, bytes) => blobKey(env.BLOB_SECRET, mailbox, bytes),
       });
       const verdict = await receive({
         envelope: { mailFrom: message.from === "" ? null : message.from, rcptTo: [message.to] },

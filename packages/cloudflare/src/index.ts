@@ -12,6 +12,7 @@ export {
 } from "./binding.ts";
 export { type D1Like, d1Deliveries, d1Directory } from "./d1.ts";
 export { fromCloudflare } from "./events.ts";
+export { blobKey } from "./keys.ts";
 export {
   type DurableObjectStateLike,
   type ImapBindings,

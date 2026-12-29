@@ -8,6 +8,7 @@ import { binary, readMessage } from "@rafters/mail/read";
 import { timer, type Deadline } from "@rafters/mail/send";
 import { z } from "zod";
 import type { D1Like } from "./d1.ts";
+import { messageIdHash } from "./keys.ts";
 import { octets } from "./octets.ts";
 
 /** The part of an R2 object a mailbox reads. */
@@ -81,6 +82,7 @@ export type ImapBindings = {
   IMAP_MAILBOX: NamespaceOf<MailboxStub>;
   SUBMIT_SESSION?: NamespaceOf<Pick<SubmitStub, "revoked">>;
   BRIDGE_SECRET: string;
+  BLOB_SECRET: string;
 };
 
 /** What the runtime calls on a session object. */
@@ -158,17 +160,17 @@ const MAILBOX_TABLES = [
     uid INTEGER PRIMARY KEY AUTOINCREMENT,
     delivery TEXT NOT NULL UNIQUE,
     blob TEXT NOT NULL,
-    message_id TEXT,
+    mid_hash TEXT,
     internal_date TEXT NOT NULL,
     size INTEGER NOT NULL,
     flags TEXT NOT NULL DEFAULT '[]',
     expunged INTEGER NOT NULL DEFAULT 0 CHECK (expunged IN (0, 1))
   )`,
-  "CREATE INDEX IF NOT EXISTS messages_message_id ON messages (message_id)",
+  "CREATE INDEX IF NOT EXISTS messages_mid_hash ON messages (mid_hash)",
   `CREATE TABLE IF NOT EXISTS skipped (
     delivery TEXT PRIMARY KEY,
     reason TEXT NOT NULL CHECK (reason IN ('held-message-id', 'no-blob', 'unreadable')),
-    message_id TEXT
+    mid_hash TEXT
   )`,
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sessions (name TEXT PRIMARY KEY)",
@@ -507,14 +509,14 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
     }
 
     /** Form 01a19daa: a delivery that gave no message, and why, so it is not read again and can be found. */
-    #skip(id: string, reason: SkipReason, messageId: string | null): void {
+    #skip(id: string, reason: SkipReason, midHash: string | null): void {
       console.error(`imap mailbox: skipped delivery ${id}: ${reason}`);
       this.#ctx.storage.transactionSync(() => {
         this.#ctx.storage.sql.exec(
-          "INSERT INTO skipped (delivery, reason, message_id) VALUES (?, ?, ?)",
+          "INSERT INTO skipped (delivery, reason, mid_hash) VALUES (?, ?, ?)",
           id,
           reason,
-          messageId,
+          midHash,
         );
         this.#raiseCursor(id);
       });
@@ -536,17 +538,22 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         const bytes = new Uint8Array(await object.arrayBuffer());
         const found = readMessage(bytes).messageId;
         const messageId = found !== null && found.length <= MAX_MESSAGE_ID ? found : null;
-        const [held] = sql.exec("SELECT 1 FROM messages WHERE message_id = ?", messageId);
+        const mailbox = z.string().parse(this.#ctx.id.name);
+        const midHash =
+          messageId === null
+            ? null
+            : await messageIdHash(this.#env.BLOB_SECRET, mailbox, messageId);
+        const [held] = sql.exec("SELECT 1 FROM messages WHERE mid_hash = ?", midHash);
         if (held !== undefined) {
-          this.#skip(row.id, "held-message-id", messageId);
+          this.#skip(row.id, "held-message-id", midHash);
           return false;
         }
         this.#ctx.storage.transactionSync(() => {
           sql.exec(
-            "INSERT OR IGNORE INTO messages (delivery, blob, message_id, internal_date, size) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO messages (delivery, blob, mid_hash, internal_date, size) VALUES (?, ?, ?, ?, ?)",
             row.id,
             row.blob,
-            messageId,
+            midHash,
             row.received_at,
             bytes.length,
           );
@@ -566,6 +573,8 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
      * newest id seen, and rows already held or skipped are passed over before R2 is read.
      */
     async #pullOnce(): Promise<void> {
+      // Before the first row: inside #take a missing secret would skip every message as unreadable.
+      z.string().min(1).parse(this.#env.BLOB_SECRET);
       const { sql } = this.#ctx.storage;
       const mailbox = z.string().parse(this.#ctx.id.name);
       let after = this.#meta("cursor") ?? "";

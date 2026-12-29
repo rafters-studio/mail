@@ -3,6 +3,7 @@
 // What a mail app sees of these objects is in imap.feature.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { frameBytes, readState, saveState } from "../src/imap-objects.ts";
+import { messageIdHash } from "../src/keys.ts";
 import { clock } from "./clock.ts";
 import { expire, pending } from "./deadline.ts";
 import {
@@ -78,9 +79,10 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T + 3, 4), mail("gone@x"));
     await b.object.ping();
     expect(b.rows("SELECT uid FROM messages")).toHaveLength(2);
-    expect(b.rows("SELECT delivery, reason, message_id FROM skipped ORDER BY delivery")).toEqual([
-      { delivery: idAt(T + 2, 3), reason: "held-message-id", message_id: "held@x" },
-      { delivery: idAt(T + 3, 4), reason: "held-message-id", message_id: "gone@x" },
+    const hashOf = (id: string) => messageIdHash("secret", MAILBOX, id);
+    expect(b.rows("SELECT delivery, reason, mid_hash FROM skipped ORDER BY delivery")).toEqual([
+      { delivery: idAt(T + 2, 3), reason: "held-message-id", mid_hash: await hashOf("held@x") },
+      { delivery: idAt(T + 3, 4), reason: "held-message-id", mid_hash: await hashOf("gone@x") },
     ]);
   });
 
@@ -93,7 +95,7 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T + 3, 4), mail(long));
     await b.object.ping();
     expect(await b.uids()).toEqual([1, 2, 3, 4]);
-    expect(b.rows("SELECT message_id FROM messages WHERE message_id IS NOT NULL")).toEqual([]);
+    expect(b.rows("SELECT mid_hash FROM messages WHERE mid_hash IS NOT NULL")).toEqual([]);
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
   });
 
@@ -177,6 +179,16 @@ describe("the mailbox object", () => {
     await b.state.settled();
     expect(b.told.sort()).toEqual(["first", "second"]);
     expect(b.rows("SELECT v FROM meta WHERE k = 'tell-owed'")).toEqual([]);
+  });
+
+  test("a pull with an empty secret fails, and neither adds nor skips what waits", async () => {
+    const b = box();
+    b.deliver(idAt(T, 1), mail("one@x"));
+    const unset: Mailbox = new ImapMailbox(b.state.ctx, { ...b.env, BLOB_SECRET: "" });
+    await expect(unset.ping()).rejects.toThrow();
+    const taken = "SELECT delivery FROM messages UNION ALL SELECT delivery FROM skipped";
+    expect(b.rows(taken)).toEqual([]);
+    expect(await b.uids()).toEqual([1]);
   });
 
   test("the alarm sets the next alarm before a pull that throws, and logs the failure", async () => {

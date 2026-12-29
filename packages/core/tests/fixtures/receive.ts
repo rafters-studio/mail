@@ -12,6 +12,7 @@ import {
   mailboxAddressSchema,
   type Verdict,
 } from "../../src/receive/index.ts";
+import { digest } from "../../src/receive/digest.ts";
 import type { Random } from "../../src/message/index.ts";
 import { createRandom, now } from "../env.ts";
 import goldens from "./receive.json" with { type: "json" };
@@ -87,6 +88,8 @@ export function memoryStore() {
     blobs,
     rows,
     ports: {
+      // FR-MAIL-001-c2's port: the mailbox, a slash and the bytes' SHA-256.
+      blobKey: async (mailbox: string, bytes: Uint8Array) => `${mailbox}/${await digest(bytes)}`,
       blobs: { put: async (key: string, bytes: Uint8Array) => void blobs.set(key, bytes) },
       deliveries: {
         record: async (row: DeliveryRow) => {

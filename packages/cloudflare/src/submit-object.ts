@@ -28,7 +28,7 @@ import {
   type SocketLike,
   type SubmitStub,
 } from "./imap-objects.ts";
-import { hex } from "./octets.ts";
+import { blobKey, holdHash } from "./keys.ts";
 import { type R2Like, r2Blobs } from "./r2.ts";
 import { d1Sends, outcomeFrom } from "./send-log.ts";
 
@@ -43,6 +43,7 @@ export type SubmitBindings = Omit<ImapBindings, "MAIL_BLOBS" | "SUBMIT_SESSION">
 type NoticeBindings = {
   MAIL_DB: D1Like;
   MAIL_BLOBS: R2Like;
+  BLOB_SECRET: string;
   IMAP_MAILBOX: NamespaceOf<Pick<MailboxStub, "ping">>;
 };
 /** What the runtime calls on a submission object. */
@@ -92,7 +93,7 @@ export async function deliverNotice(
 ): Promise<void> {
   const { now: time = Date.now } = options;
   const at = new Date(time());
-  const blob = `sha256/${hex(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)))}`;
+  const blob = await blobKey(env.BLOB_SECRET, mailbox, bytes);
   await r2Blobs(env.MAIL_BLOBS).put(blob, bytes);
   await d1Deliveries(env.MAIL_DB).record({
     id: deliveryId(at),
@@ -113,14 +114,19 @@ export async function deliverNotice(
  * `UNIQUE (blob, mailbox)` and the mailbox's `held-message-id` rule make it one Sent UID. The mailbox row
  * comes first, since a mailbox made after the migration has no Sent yet.
  */
-async function keep(env: SubmitBindings, input: SubmitInput, at: Date): Promise<void> {
+async function keep(
+  env: SubmitBindings,
+  input: SubmitInput,
+  blob: string,
+  at: Date,
+): Promise<void> {
   const sent = `${input.mailbox}/Sent`;
   try {
-    await r2Blobs(env.MAIL_BLOBS).put(input.blobKey, input.bytes);
+    await r2Blobs(env.MAIL_BLOBS).put(blob, input.bytes);
     await env.MAIL_DB.prepare("INSERT OR IGNORE INTO mailboxes (id) VALUES (?)").bind(sent).run();
     await d1Deliveries(env.MAIL_DB).record({
       id: deliveryId(at),
-      blob: input.blobKey,
+      blob,
       mailbox: sent,
       mailFrom: input.from,
       rcptTo: input.to.join(", "),
@@ -190,6 +196,7 @@ export function submitPorts(
       return row?.enabled === true && row.mailbox === mailbox;
     },
     submit: async (input) => {
+      const blob = await blobKey(env.BLOB_SECRET, `${input.mailbox}/Sent`, input.bytes);
       await db
         .prepare(
           "INSERT OR IGNORE INTO submissions (hold_key, mailbox, message_id, subject, blob, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -199,7 +206,7 @@ export function submitPorts(
           input.mailbox,
           input.messageId,
           input.subject,
-          input.blobKey,
+          blob,
           new Date(time()).toISOString(),
         )
         .run();
@@ -219,10 +226,11 @@ export function submitPorts(
         (a, b) => input.to.indexOf(a.recipient) - input.to.indexOf(b.recipient),
       );
       if (outcomes.some((o) => o.kind === "accepted" || o.kind === "unknown")) {
-        await keep(env, input, at);
+        await keep(env, input, blob, at);
       }
       return outcomes;
     },
+    holdHash: (mailbox, input) => holdHash(env.BLOB_SECRET, mailbox, input),
     notify: (mailbox, bytes, to) => deliverNotice(env, mailbox, bytes, to, { now: time }),
   };
 }

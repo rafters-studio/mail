@@ -36,7 +36,7 @@ describeFeature(feature, ({ Scenario }) => {
         const rows = [...store.rows.values()];
         expect(rows.map((row) => row.mailbox)).toEqual(["mbx-sean", "mbx-support"]);
         for (const row of rows) expect(store.blobs.get(row.blob)).toEqual(intl);
-        expect(store.blobs.size).toBe(1);
+        expect(store.blobs.size).toBe(2);
         expect(afterFirst).toBe(2);
       },
     );

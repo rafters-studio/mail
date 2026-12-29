@@ -80,6 +80,7 @@ export function receivingDb() {
   const blobs = new Map<string, Uint8Array>();
   const env = {
     MAIL_DB: world.d1,
+    BLOB_SECRET: "secret",
     MAIL_BLOBS: { put: async (key: string, bytes: Uint8Array) => blobs.set(key, bytes) },
   };
   return { ...world, blobs, env, mailboxes };

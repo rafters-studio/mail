@@ -1,6 +1,6 @@
 // The bytes' own name (FIPS 180-4): "This standard specifies hash algorithms that can be used to
-// generate digests of messages." Stored mail is named by its SHA-256, so the same bytes stored
-// twice are one object, and different bytes can never overwrite each other.
+// generate digests of messages." A notice's Message-ID is named by a SHA-256, so a retry's notice has
+// the same id.
 
 /**
  * FIPS 180-4 SHA-256 as lowercase hex. The copy is a `Uint8Array<ArrayBuffer>`, which
