@@ -1,4 +1,4 @@
-// FR-MAIL-047-c2, in a child process: the real session over the real mailbox object runs one FETCH,
+// Scenario 23 of imap.feature (FR-MAIL-047-c2), in a child process: the real session over the real mailbox object runs one FETCH,
 // and the peak of heapUsed plus arrayBuffers is what it reports. R2 is a file, since on the deployment
 // the blob is not in the session's memory. Each sample calls gc() first, so live memory is what counts.
 // Samples are taken in the calls the session allocates around: each chunk of a binary text, each slice
@@ -23,12 +23,17 @@ const dir = mkdtempSync(join(tmpdir(), "heap-peak-"));
 const path = join(dir, "blob");
 
 /** Writes the message to the file; the digests of what each FETCH should send, and its size. */
-function prepare(): { size: number; whole: string; part: string } {
+function prepare(): { size: number; whole: string; part: string; partial: string } {
   const message = hostile(shape ?? "plain");
   writeFileSync(path, message);
   const range = section(readMessage(message).root, "2")?.body;
   const part = range === undefined ? "" : sha(message.subarray(range.start, range.end));
-  return { size: message.length, whole: sha(message), part };
+  return {
+    size: message.length,
+    whole: sha(message),
+    part,
+    partial: sha(message.subarray(0, 65536)),
+  };
 }
 const expected = prepare();
 
@@ -112,6 +117,12 @@ console.log(
       .decode(response.subarray(-40))
       .endsWith("A3 OK FETCH completed\r\n"),
     size,
-    same: digest === (item.includes("[2]") ? expected.part : expected.whole),
+    same:
+      digest ===
+      (item.includes("<")
+        ? expected.partial
+        : item.includes("[2]")
+          ? expected.part
+          : expected.whole),
   }),
 );

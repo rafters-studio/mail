@@ -1,6 +1,8 @@
 // Drives createImapSession directly, with no socket, through one session's steps (form 01a19ba8,
 // Tests): "each step's server octets are everything the session returned for that step". The
 // first entry is the greeting; a step with `change` is another client's change, then changed().
+import { readFileSync } from "node:fs";
+import { z } from "zod";
 import { binary } from "../../src/read/index.ts";
 import { createImapSession } from "../../src/imap/index.ts";
 import { readCommand } from "../../src/imap/reader.ts";
@@ -11,6 +13,33 @@ export type Step = string | { change: string };
 
 /** One recorded step: what the client sent and the octets the session answered with. */
 export type Entry = { client: string; server: string; change?: string };
+
+const GOLDENS = new URL("../fixtures/imap/", import.meta.url);
+
+const goldenSchema = z.array(
+  z.strictObject({ client: z.string(), server: z.string(), change: z.string().optional() }),
+);
+
+/** All eight goldens of research 01a19b9a. */
+export const EIGHT = [
+  "transcript",
+  "lockout",
+  "toobig",
+  "longline",
+  "malformed",
+  "headers",
+  "vanish",
+  "idlelong",
+];
+
+/** One golden transcript of research 01a19b9a, its first entry the greeting. */
+export function golden(name: string): Entry[] {
+  return goldenSchema.parse(JSON.parse(readFileSync(new URL(`${name}.json`, GOLDENS), "utf8")));
+}
+
+/** What a golden's client does, after the greeting. */
+export const scriptOf = (entries: Entry[]): Step[] =>
+  entries.slice(1).map((e) => (e.change === undefined ? e.client : { change: e.change }));
 
 /** A binary string as its octets, one per character. */
 export const latin1 = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
