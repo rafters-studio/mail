@@ -172,6 +172,7 @@ const MAILBOX_TABLES = [
     reason TEXT NOT NULL CHECK (reason IN ('held-message-id', 'no-blob', 'unreadable')),
     mid_hash TEXT
   )`,
+  "CREATE TABLE IF NOT EXISTS waiting (delivery TEXT PRIMARY KEY, blob TEXT NOT NULL, received_at TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sessions (name TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS submit_sessions (name TEXT PRIMARY KEY)",
@@ -518,24 +519,49 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
           reason,
           midHash,
         );
+        this.#ctx.storage.sql.exec("DELETE FROM waiting WHERE delivery = ?", id);
         this.#raiseCursor(id);
       });
     }
 
     /**
-     * Form 01a19daa, Pulling: one delivery becomes one message or one skipped row. A Message-ID is
-     * shown to the person once, expunged or not; a failure on one row, from a stranger or from damage,
-     * must not stop every later pull. It says whether a message was added.
+     * FR-MAIL-034-c20: storage failing says nothing about the message, so the delivery waits, and every
+     * pull tries it until storage answers. The cursor may pass it: the waiting row is what finds it.
+     */
+    #wait(row: z.output<typeof deliverySchema>): void {
+      this.#ctx.storage.transactionSync(() => {
+        this.#ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO waiting (delivery, blob, received_at) VALUES (?, ?, ?)",
+          row.id,
+          row.blob,
+          row.received_at,
+        );
+        this.#raiseCursor(row.id);
+      });
+    }
+
+    /**
+     * Form 01a19daa, Pulling: one delivery becomes one message or one skipped row, or waits while
+     * storage fails to give its bytes (FR-MAIL-034-c20). A Message-ID is shown to the person once,
+     * expunged or not; a message at fault, from a stranger or from damage, must not stop every later
+     * pull. It says whether a message was added.
      */
     async #take(row: z.output<typeof deliverySchema>): Promise<boolean> {
       const { sql } = this.#ctx.storage;
+      let bytes: Uint8Array | null;
       try {
         const object = await this.#env.MAIL_BLOBS.get(row.blob);
-        if (object === null) {
+        bytes = object === null ? null : new Uint8Array(await object.arrayBuffer());
+      } catch (error) {
+        console.error(`imap mailbox: delivery ${row.id} waits for storage`, error);
+        this.#wait(row);
+        return false;
+      }
+      try {
+        if (bytes === null) {
           this.#skip(row.id, "no-blob", null);
           return false;
         }
-        const bytes = new Uint8Array(await object.arrayBuffer());
         const found = readMessage(bytes).messageId;
         const messageId = found !== null && found.length <= MAX_MESSAGE_ID ? found : null;
         const mailbox = z.string().parse(this.#ctx.id.name);
@@ -557,6 +583,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
             row.received_at,
             bytes.length,
           );
+          sql.exec("DELETE FROM waiting WHERE delivery = ?", row.id);
           this.#raiseCursor(row.id);
           this.#owe();
         });
@@ -570,7 +597,8 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
 
     /**
      * Form 01a19daa, Pulling: id order is not commit order, so the page starts ten minutes behind the
-     * newest id seen, and rows already held or skipped are passed over before R2 is read.
+     * newest id seen, and rows already held, skipped or waiting are passed over before R2 is read.
+     * Waiting rows are tried first, so one that fails in this pull is not tried twice in it.
      */
     async #pullOnce(): Promise<void> {
       // Before the first row: inside #take a missing secret would skip every message as unreadable.
@@ -579,6 +607,12 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const mailbox = z.string().parse(this.#ctx.id.name);
       let after = this.#meta("cursor") ?? "";
       let added = false;
+      const waiting = [
+        ...sql.exec("SELECT delivery AS id, blob, received_at FROM waiting ORDER BY id"),
+      ];
+      for (const raw of waiting) {
+        if (await this.#take(deliverySchema.parse(raw))) added = true;
+      }
       let page: Record<string, unknown>[];
       do {
         ({ results: page } = await this.#env.MAIL_DB.prepare(
@@ -589,7 +623,8 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         for (const raw of page) {
           const row = deliverySchema.parse(raw);
           const [known] = sql.exec(
-            "SELECT 1 FROM messages WHERE delivery = ? UNION ALL SELECT 1 FROM skipped WHERE delivery = ?",
+            "SELECT 1 FROM messages WHERE delivery = ? UNION ALL SELECT 1 FROM skipped WHERE delivery = ? UNION ALL SELECT 1 FROM waiting WHERE delivery = ?",
+            row.id,
             row.id,
             row.id,
           );

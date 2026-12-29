@@ -523,4 +523,62 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       },
     );
   });
+
+  Scenario(
+    "A message storage fails to give reaches the person once storage gives it",
+    ({ Given, When, Then }) => {
+      const slow = idAt(T, 1);
+      let w: World;
+      let c: Connection;
+      let told: string[];
+
+      Given("a person's INBOX open in a mail app in IDLE", async () => {
+        w = world();
+        c = await app(w, "idling");
+      });
+
+      When(
+        "a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works",
+        async () => {
+          let storage: "refuses" | "breaks off" | "works" = "refuses";
+          const get = w.r2.get;
+          w.r2.get = async (key) => {
+            if (key !== `blob/${slow}` || storage === "works") return get(key);
+            if (storage === "refuses") throw new Error("R2 refused");
+            return { arrayBuffer: () => Promise.reject(new Error("R2 broke off")) };
+          };
+          /** One pull, and what the idling app heard from it. */
+          const pull = async (): Promise<string> => {
+            const from = c.server.text().length;
+            await w.mailbox().ping();
+            await w.mailboxState.settled();
+            return c.server.text().slice(from);
+          };
+          w.deliver(slow, mail("slow@x"));
+          // Its own receipt time, apart from the later mail's and from its Date header.
+          w.db
+            .prepare("UPDATE deliveries SET received_at = ? WHERE id = ?")
+            .run("2026-03-02T16:00:00.000Z", slow);
+          told = [await pull()];
+          storage = "breaks off";
+          w.deliver(idAt(T + 3_600_000, 2), mail("later@x"));
+          told.push(await pull());
+          storage = "works";
+          told.push(await pull(), await pull());
+        },
+      );
+
+      Then(
+        "the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull",
+        async () => {
+          expect(told).toEqual(["", "* 1 EXISTS\r\n", "* 2 EXISTS\r\n", ""]);
+          await c.frame("DONE\r\n");
+          expect(await messageIds(c)).toEqual(["later@x", "slow@x"]);
+          expect(await say(c, "d FETCH 2 (INTERNALDATE)\r\n")).toContain(
+            'INTERNALDATE "02-Mar-2026 16:00:00 +0000"',
+          );
+        },
+      );
+    },
+  );
 });
