@@ -112,9 +112,10 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT delivery FROM messages")).toEqual([{ delivery: idAt(T + 1, 2) }]);
   });
 
-  test("a waiting delivery that storage answers for resolves once, to one record saying why", async () => {
+  test("a waiting delivery that storage answers for resolves once, to a message or one record saying why", async () => {
     const b = box();
     const [repeat, gone, bad] = [idAt(T + 1, 2), idAt(T + 2, 3), idAt(T + 3, 4)];
+    const good = idAt(T + 4, 5);
     const failing = { storage: true };
     const reads: string[] = [];
     const get = b.env.MAIL_BLOBS.get;
@@ -129,11 +130,13 @@ describe("the mailbox object", () => {
     b.deliver(repeat, mail("held@x"));
     b.deliver(gone, null);
     b.deliver(bad, mail("bad@x"));
+    // No Message-ID to know it by: if its waiting row stayed, every later pull would take it again.
+    b.deliver(good, mail());
     await b.object.ping();
     reads.length = 0;
     await b.object.ping();
     // Once a pull each, though the page of D1 rows names them again.
-    expect(reads).toEqual([repeat, gone, bad].map((id) => `blob/${id}`));
+    expect(reads).toEqual([repeat, gone, bad, good].map((id) => `blob/${id}`));
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
     failing.storage = false;
     await b.object.ping();
@@ -144,6 +147,10 @@ describe("the mailbox object", () => {
       { delivery: repeat, reason: "held-message-id" },
       { delivery: gone, reason: "no-blob" },
       { delivery: bad, reason: "unreadable" },
+    ]);
+    expect(b.rows("SELECT delivery FROM messages ORDER BY uid")).toEqual([
+      { delivery: idAt(T, 1) },
+      { delivery: good },
     ]);
     expect(b.rows("SELECT * FROM waiting")).toEqual([]);
   });

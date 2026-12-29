@@ -529,15 +529,12 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
      * pull tries it until storage answers. The cursor may pass it: the waiting row is what finds it.
      */
     #wait(row: z.output<typeof deliverySchema>): void {
-      this.#ctx.storage.transactionSync(() => {
-        this.#ctx.storage.sql.exec(
-          "INSERT OR IGNORE INTO waiting (delivery, blob, received_at) VALUES (?, ?, ?)",
-          row.id,
-          row.blob,
-          row.received_at,
-        );
-        this.#raiseCursor(row.id);
-      });
+      this.#ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO waiting (delivery, blob, received_at) VALUES (?, ?, ?)",
+        row.id,
+        row.blob,
+        row.received_at,
+      );
     }
 
     /**
