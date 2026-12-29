@@ -166,22 +166,22 @@ export function d1World() {
     prepare: (sql) => {
       counts.queries += 1;
       return {
-        bind: (...values) => ({
-          first: async () => {
-            const row = db.prepare(sql).get(...values);
-            return row === undefined ? null : { ...row };
-          },
-          // D1 reports what a statement changed under `meta`.
-          run: async () => ({
-            meta: { changes: Number(db.prepare(sql).run(...values).changes) },
-          }),
-          all: async () => ({
-            results: db
-              .prepare(sql)
-              .all(...values)
-              .map((row) => ({ ...row })),
-          }),
-        }),
+        bind: (...values) => {
+          if (values.length > MAX_PARAMETERS) throw new Error("too many SQL variables");
+          return {
+            first: async () => {
+              const row = db.prepare(sql).get(...values);
+              return row === undefined ? null : { ...row };
+            },
+            run: async () => db.prepare(sql).run(...values),
+            all: async () => ({
+              results: db
+                .prepare(sql)
+                .all(...values)
+                .map((row) => ({ ...row })),
+            }),
+          };
+        },
       };
     },
   };
@@ -315,7 +315,7 @@ export function world() {
       open: (name, session) => box.open(name, session),
       held: (uids) => box.held(uids),
       bytes: (uid) => box.bytes(uid),
-      setFlags: (uid, flags) => box.setFlags(uid, flags),
+      setFlags: (uid, change, flags) => box.setFlags(uid, change, flags),
       expunge: (uids) => box.expunge(uids),
       setRetention: (until) => box.setRetention(until),
       forget: (session) => box.forget(session),

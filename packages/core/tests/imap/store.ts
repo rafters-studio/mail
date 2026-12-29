@@ -94,13 +94,29 @@ export function memoryStore(): MemoryStore {
     },
     bytes: async (account, mailbox, uid) =>
       get(account, mailbox)?.messages.find((s) => s.held.uid === uid)?.bytes ?? null,
-    setFlags: async (account, mailbox, uid, flags) => {
-      const s = get(account, mailbox)?.messages.find((m) => m.held.uid === uid);
-      if (s !== undefined) s.held.flags = [...flags];
+    setFlags: async (account, mailbox, uid, change, flags) => {
+      const held = (account === ACCOUNT ? (ever.get(mailbox) ?? []) : []).find(
+        (h) => h.uid === uid,
+      );
+      if (held === undefined) throw new Error(`no message ${uid}`);
+      const has = (list: string[], flag: string): boolean =>
+        list.some((f) => f.toLowerCase() === flag.toLowerCase());
+      held.flags =
+        change === "add"
+          ? [...held.flags, ...flags.filter((f) => !has(held.flags, f))]
+          : change === "remove"
+            ? held.flags.filter((f) => !has(flags, f))
+            : [...flags];
+      return [...held.flags];
     },
     expunge: async (account, mailbox, uids) => {
       const b = get(account, mailbox);
-      if (b !== undefined) remove(b, uids);
+      if (b === undefined) return [];
+      const marked = b.messages
+        .filter((s) => uids.includes(s.held.uid) && s.held.flags.includes("\\Deleted"))
+        .map((s) => s.held.uid);
+      remove(b, marked);
+      return marked;
     },
     other: (change) => {
       const run = changes.get(change);

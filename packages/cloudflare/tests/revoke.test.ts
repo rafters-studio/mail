@@ -17,7 +17,7 @@ const registered = (
   table: "sessions" | "submit_sessions",
 ) => names(w.mailboxState.mem.sql.exec(`SELECT name FROM ${table} ORDER BY name`));
 /** The lines logged as errors. */
-const logged = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+const logged = () => vi.mocked(console.error).mock.calls.map((line) => line.join(" "));
 
 beforeEach(() => {
   vi.stubGlobal("Response", UpgradeResponse);
@@ -181,7 +181,7 @@ describe("telling", () => {
     await b.object.registerSubmission("submit-one");
     const ids = vi.spyOn(b.env.IMAP_SESSION, "idFromString");
 
-    await b.object.setFlags(1, []);
+    await b.object.setFlags(1, "replace", ["\\Seen"]);
     await b.state.settled();
 
     expect(b.told).toEqual(["imap-one"]);

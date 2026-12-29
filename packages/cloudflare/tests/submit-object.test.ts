@@ -295,6 +295,7 @@ describe("the ways a session ends", () => {
     failing.state.mem.hook.refuse = () => true;
     await failing.frame(`MAIL FROM:<${USER}>\r\n`);
     expect(failing.server.closes).toEqual([1011]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([["submit session: failed: Error"]]);
     ended(failing);
   });
 

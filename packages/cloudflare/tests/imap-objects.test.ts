@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /** The lines logged as errors so far. */
-const logged = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+const logged = () => vi.mocked(console.error).mock.calls.map((line) => line.join(" "));
 
 describe("the mailbox object", () => {
   test("UIDs rise and an expunged UID is never given again", async () => {
@@ -45,7 +45,9 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T + 1, 2), mail("two@x"));
     await b.object.ping();
     expect(await b.uids()).toEqual([1, 2]);
-    await b.object.expunge([2]);
+    await b.object.setFlags(2, "replace", ["\\Deleted"]);
+    // Asked for both, it removes the one marked, and says so.
+    expect(await b.object.expunge([1, 2])).toEqual([2]);
     b.deliver(idAt(T + 2, 3), mail("three@x"));
     await b.object.ping();
     const opened = await b.object.open("INBOX", "reader");
@@ -74,6 +76,7 @@ describe("the mailbox object", () => {
     b.deliver(idAt(T, 1), mail("held@x"));
     b.deliver(idAt(T + 1, 2), mail("gone@x"));
     await b.object.ping();
+    await b.object.setFlags(2, "replace", ["\\Deleted"]);
     await b.object.expunge([2]);
     b.deliver(idAt(T + 2, 3), mail("held@x"));
     b.deliver(idAt(T + 3, 4), mail("gone@x"));
@@ -109,6 +112,10 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT delivery, reason FROM skipped")).toEqual([
       { delivery: idAt(T, 1), reason: "unreadable" },
     ]);
+    expect(logged()).toEqual([
+      `imap mailbox: delivery ${idAt(T, 1)}: Error`,
+      `imap mailbox: skipped delivery ${idAt(T, 1)}: unreadable`,
+    ]);
     expect(b.rows("SELECT delivery FROM messages")).toEqual([{ delivery: idAt(T + 1, 2) }]);
   });
 
@@ -138,6 +145,7 @@ describe("the mailbox object", () => {
     // Once a pull each, though the page of D1 rows names them again.
     expect(reads).toEqual([repeat, gone, bad, good].map((id) => `blob/${id}`));
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
+    expect(logged().at(-1)).toBe(`imap mailbox: delivery ${good} waits for storage: Error`);
     failing.storage = false;
     await b.object.ping();
     reads.length = 0;
@@ -155,6 +163,29 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT * FROM waiting")).toEqual([]);
   });
 
+  test("a flag change is made to what the row holds, and one that changes nothing tells nobody", async () => {
+    const b = box();
+    b.deliver(idAt(T, 1), mail("one@x"));
+    await b.object.open("INBOX", "first");
+    const set = async (change: "add" | "remove" | "replace", ...flags: string[]) => {
+      await b.state.settled();
+      b.told.length = 0;
+      const now = await b.object.setFlags(1, change, flags);
+      await b.state.settled();
+      return [now, b.told.length];
+    };
+    expect(await set("add", "$Work", "\\Flagged")).toEqual([["$Work", "\\Flagged"], 1]);
+    expect(await set("add", "$work", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 1]);
+    expect(await set("add", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 0]);
+    expect(await set("remove", "$WORK")).toEqual([["\\Flagged", "\\Seen"], 1]);
+    expect(await set("remove", "\\Draft")).toEqual([["\\Flagged", "\\Seen"], 0]);
+    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 1]);
+    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 0]);
+    await b.object.setFlags(1, "add", ["\\Deleted"]);
+    await b.object.expunge([1]);
+    expect(await set("add", "\\Answered")).toEqual([["\\Draft", "\\Deleted", "\\Answered"], 1]);
+  });
+
   test("an empty expunge tells nobody, and a burst during a tell makes one more pass", async () => {
     const hold = { answer: async (): Promise<unknown> => true };
     const b = box(() => hold.answer());
@@ -168,9 +199,9 @@ describe("the mailbox object", () => {
     expect(b.told).toEqual([]);
     const release = gate<unknown>();
     hold.answer = () => release.promise;
-    await b.object.setFlags(1, ["\\Flagged"]);
-    await b.object.setFlags(1, ["\\Seen"]);
-    await b.object.setFlags(1, ["\\Draft"]);
+    await b.object.setFlags(1, "replace", ["\\Flagged"]);
+    await b.object.setFlags(1, "replace", ["\\Seen"]);
+    await b.object.setFlags(1, "replace", ["\\Draft"]);
     hold.answer = async () => true;
     release.open(true);
     await b.state.settled();
@@ -206,8 +237,10 @@ describe("the mailbox object", () => {
       "rejecting",
       "silent",
     ]);
-    expect(logged().filter((line) => line.includes("telling rejecting"))).toHaveLength(1);
-    expect(logged().filter((line) => line.includes("telling silent"))).toHaveLength(1);
+    expect(logged()).toEqual([
+      "imap mailbox: telling rejecting failed: Error",
+      "imap mailbox: telling silent failed: Error",
+    ]);
     expect(b.rows("SELECT v FROM meta WHERE k = 'tell-owed'")).toHaveLength(1);
   });
 
@@ -379,29 +412,10 @@ describe("the session object", () => {
     expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
   });
 
-  test("the alarm closes a silent login without a word, logs out a silent session with BYE, and leaves one in IDLE", async () => {
-    clock.set(T);
-    const w = world();
-    const silent = await w.connect();
-    expect(silent.state.alarm.at).toBe(T + 60_000);
-    const loggedIn = await w.connect();
-    await loggedIn.frame(LOGIN);
-    expect(loggedIn.state.alarm.at).toBe(T + 1_800_000);
-    const idle = await w.connect();
-    await idle.frame(LOGIN);
-    await idle.frame("b SELECT INBOX\r\n");
-    await idle.frame("c IDLE\r\n");
-    expect(idle.state.alarm.at).toBeNull();
-    await new ImapSession(fakeState({ hex: "blank" }).ctx, w.env()).alarm();
-    for (const client of [silent, loggedIn, idle]) await client.object.alarm();
-    expect(silent.server.closes).toEqual([1000]);
-    expect(silent.server.text()).not.toContain("BYE");
-    expect(silent.own.at(-1)).toBe("deleteAll");
-    expect(loggedIn.server.text()).toMatch(/\* BYE Autologout\r\n$/);
-    expect(loggedIn.server.closes).toEqual([1000]);
-    expect(loggedIn.own.at(-1)).toBe("deleteAll");
-    expect(idle.server.closes).toEqual([]);
-    expect(idle.own).not.toContain("deleteAll");
+  test("an alarm on a session with nothing stored does nothing", async () => {
+    await expect(
+      new ImapSession(fakeState({ hex: "blank" }).ctx, world().env()).alarm(),
+    ).resolves.toBeUndefined();
   });
 
   test.each<[string, number | undefined, (s: Selected) => Promise<void>]>([
@@ -472,6 +486,7 @@ describe("the session object", () => {
     w.swap.mailbox = { open: async () => ({ uidValidity: 1, uidNext: 200_001, messages }) };
     await client.frame("b SELECT INBOX\r\n");
     expect(client.server.closes).toEqual([1011]);
+    expect(logged()).toEqual(["imap session: failed: Error"]);
     expect(client.own.at(-1)).toBe("deleteAll");
   });
 

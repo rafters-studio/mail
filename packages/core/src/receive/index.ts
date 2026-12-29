@@ -61,7 +61,7 @@ export type Blobs = {
 // record ignores a second row for the same (blob, mailbox).
 export type Deliveries = {
   record: (row: DeliveryRow) => Promise<void>;
-  erase: (ids: string[]) => Promise<number>; // how many rows went
+  erase: (ids: string[]) => Promise<void>;
 };
 export type Receiver = (input: unknown) => Promise<Verdict>;
 

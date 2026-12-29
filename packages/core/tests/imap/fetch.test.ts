@@ -30,8 +30,8 @@ const holding = (stored: Uint8Array): ImapStore => ({
   }),
   held: async () => [],
   bytes: async () => stored,
-  setFlags: async () => {},
-  expunge: async () => {},
+  setFlags: async () => [],
+  expunge: async () => [],
 });
 
 /** A session past LOGIN and EXAMINE over a store holding `stored`. */

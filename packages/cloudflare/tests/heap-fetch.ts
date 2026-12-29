@@ -27,7 +27,7 @@ const store: ImapStore = {
   open: (_account, mailbox) => b.object.open(mailbox, "session"),
   held: (_account, _mailbox, uids) => b.object.held(uids),
   bytes: (_account, _mailbox, uid) => b.object.bytes(uid),
-  setFlags: (_account, _mailbox, uid, flags) => b.object.setFlags(uid, flags),
+  setFlags: (_account, _mailbox, uid, change, flags) => b.object.setFlags(uid, change, flags),
   expunge: (_account, _mailbox, uids) => b.object.expunge(uids),
 };
 const session = createImapSession({ store });
