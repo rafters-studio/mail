@@ -1,6 +1,6 @@
 {
   "name": "@rafters/mail-react-email",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "React Email templates rendered as { html, text } for @rafters/mail",
   "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/react-email#readme",
   "bugs": {

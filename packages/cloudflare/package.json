@@ -1,6 +1,6 @@
 {
   "name": "@rafters/mail-cloudflare",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "Receive and send mail for @rafters/mail on Cloudflare",
   "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/cloudflare#readme",
   "bugs": {
