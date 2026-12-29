@@ -55,6 +55,8 @@ struct Settings {
     port_submit: u16,
     max_connections: u16,
     max_per_address: u16,
+    /// Whether the connection line names the client's address. It is off unless `LOG_ADDRESS` is on.
+    log_address: bool,
     wait: Wait,
 }
 
@@ -77,6 +79,11 @@ fn settings(env: impl Fn(&str) -> Option<String>) -> Result<Settings, String> {
     check_target("TARGET_URL_SUBMIT", &target_submit)?;
     let authorization = HeaderValue::from_str(&format!("Bearer {}", required("BRIDGE_SECRET")?))
         .map_err(|_| "BRIDGE_SECRET cannot be sent in a header".to_owned())?;
+    let log_address = match env("LOG_ADDRESS").as_deref() {
+        None | Some("off") => false,
+        Some("on") => true,
+        Some(_) => return Err("LOG_ADDRESS must be on or off".to_owned()),
+    };
     Ok(Settings {
         target,
         target_submit,
@@ -85,6 +92,7 @@ fn settings(env: impl Fn(&str) -> Option<String>) -> Result<Settings, String> {
         port_submit: number("PORT_SUBMIT", 1465)?,
         max_connections: number("MAX_CONNECTIONS", 256)?,
         max_per_address: number("MAX_PER_ADDRESS", 16)?,
+        log_address,
         wait: sleeping(),
     })
 }
@@ -304,9 +312,12 @@ async fn connection(
     )
 }
 
-/// One line per connection, and never an octet: mail and passwords are in the clear here.
-fn log_line(address: Option<IpAddr>, end: &str, started: Instant) -> String {
-    let address = address.map_or("-".to_owned(), |ip| ip.to_string());
+/// One line per connection, and never an octet: mail and passwords are in the clear here. The address
+/// only when `log_address` says so, and "-" otherwise, so the line keeps its shape.
+fn log_line(address: Option<IpAddr>, end: &str, started: Instant, log_address: bool) -> String {
+    let address = address
+        .filter(|_| log_address)
+        .map_or("-".to_owned(), |ip| ip.to_string());
     let seconds = started.elapsed().as_secs();
     format!("connection address={address} end={end} seconds={seconds}")
 }
@@ -345,7 +356,12 @@ async fn serve(
         };
         let started = Instant::now();
         let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
-            log(&log_line(None, "over-connection-cap", started));
+            log(&log_line(
+                None,
+                "over-connection-cap",
+                started,
+                settings.log_address,
+            ));
             continue;
         };
         let (target, settings, counts, log) = (
@@ -357,7 +373,7 @@ async fn serve(
         tokio::spawn(async move {
             let (address, end) = connection(tcp, &target, &settings, &counts).await;
             drop(slot);
-            log(&log_line(address, end, started));
+            log(&log_line(address, end, started, settings.log_address));
         });
     }
 }
@@ -1073,5 +1089,58 @@ mod tests {
         let defaults = read(Some("wss://w.example/submit")).ok().unwrap();
         assert_eq!(defaults.target_submit, "wss://w.example/submit");
         assert_eq!(defaults.port_submit, 1465);
+    }
+
+    /// One connection from `LINE` under these settings: its log line, and the headers the Worker got.
+    async fn one_connection(given: &[(&str, &str)]) -> (String, HashMap<String, String>) {
+        let (url, mut seen) = fake_worker().await;
+        let (address, mut lines) = bridge(&url, given, &Held::default()).await;
+        let tcp = client(address, LINE).await;
+        let (mut ws, headers) = accepted(&mut seen).await;
+        drop(tcp);
+        worker_sees_close(&mut ws).await;
+        let line = timeout(PATIENCE, lines.recv()).await.unwrap().unwrap();
+        assert!(lines.try_recv().is_err(), "one line per connection");
+        (line, headers)
+    }
+
+    #[tokio::test]
+    async fn fr_mail_054_c5() {
+        for given in [&[][..], &[("LOG_ADDRESS", "off")][..]] {
+            let (line, headers) = one_connection(given).await;
+            assert!(line.starts_with("connection address=- end="), "{line}");
+            assert!(!line.contains("192.0.2.1"), "{line}");
+            assert_eq!(headers["x-client-address"], "192.0.2.1");
+        }
+    }
+
+    #[tokio::test]
+    async fn fr_mail_054_c6() {
+        let (line, headers) = one_connection(&[("LOG_ADDRESS", "on")]).await;
+        assert!(
+            line.starts_with("connection address=192.0.2.1 end="),
+            "{line}"
+        );
+        assert_eq!(headers["x-client-address"], "192.0.2.1");
+    }
+
+    #[test]
+    fn fr_mail_054_c7() {
+        let read = |value: Option<&str>| {
+            settings(|name| match name {
+                "TARGET_URL" => Some("wss://w.example/imap".to_owned()),
+                "TARGET_URL_SUBMIT" => Some("wss://w.example/submit".to_owned()),
+                "BRIDGE_SECRET" => Some("s".to_owned()),
+                "LOG_ADDRESS" => value.map(str::to_owned),
+                _ => None,
+            })
+        };
+        for refused in ["yes", ""] {
+            let message = read(Some(refused)).err().unwrap();
+            assert!(message.contains("LOG_ADDRESS"), "{message}");
+        }
+        assert!(read(Some("on")).unwrap().log_address);
+        assert!(!read(Some("off")).unwrap().log_address);
+        assert!(!read(None).unwrap().log_address);
     }
 }

@@ -24,3 +24,8 @@ export async function sameText(a: string, b: string): Promise<boolean> {
   const expected = await crypto.subtle.sign("HMAC", key, encoder.encode(a));
   return crypto.subtle.verify("HMAC", key, expected, encoder.encode(b));
 }
+
+/** What a log line may say of a failure: its class, since its message can hold an address. */
+export function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown";
+}

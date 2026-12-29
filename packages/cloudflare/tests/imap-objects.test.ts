@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /** The lines logged as errors so far. */
-const logged = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+const logged = () => vi.mocked(console.error).mock.calls.map((line) => line.join(" "));
 
 describe("the mailbox object", () => {
   test("UIDs rise and an expunged UID is never given again", async () => {
@@ -112,6 +112,10 @@ describe("the mailbox object", () => {
     expect(b.rows("SELECT delivery, reason FROM skipped")).toEqual([
       { delivery: idAt(T, 1), reason: "unreadable" },
     ]);
+    expect(logged()).toEqual([
+      `imap mailbox: delivery ${idAt(T, 1)}: Error`,
+      `imap mailbox: skipped delivery ${idAt(T, 1)}: unreadable`,
+    ]);
     expect(b.rows("SELECT delivery FROM messages")).toEqual([{ delivery: idAt(T + 1, 2) }]);
   });
 
@@ -141,6 +145,7 @@ describe("the mailbox object", () => {
     // Once a pull each, though the page of D1 rows names them again.
     expect(reads).toEqual([repeat, gone, bad, good].map((id) => `blob/${id}`));
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
+    expect(logged().at(-1)).toBe(`imap mailbox: delivery ${good} waits for storage: Error`);
     failing.storage = false;
     await b.object.ping();
     reads.length = 0;
@@ -232,8 +237,10 @@ describe("the mailbox object", () => {
       "rejecting",
       "silent",
     ]);
-    expect(logged().filter((line) => line.includes("telling rejecting"))).toHaveLength(1);
-    expect(logged().filter((line) => line.includes("telling silent"))).toHaveLength(1);
+    expect(logged()).toEqual([
+      "imap mailbox: telling rejecting failed: Error",
+      "imap mailbox: telling silent failed: Error",
+    ]);
     expect(b.rows("SELECT v FROM meta WHERE k = 'tell-owed'")).toHaveLength(1);
   });
 
@@ -275,8 +282,7 @@ describe("the mailbox object", () => {
     await broken.alarm();
     expect(b.state.alarm.at).not.toBeNull();
     expect(vi.mocked(console.error).mock.calls).toContainEqual([
-      "imap mailbox: pull failed",
-      expect.any(Error),
+      "imap mailbox: pull failed: Error",
     ]);
   });
 
@@ -480,6 +486,7 @@ describe("the session object", () => {
     w.swap.mailbox = { open: async () => ({ uidValidity: 1, uidNext: 200_001, messages }) };
     await client.frame("b SELECT INBOX\r\n");
     expect(client.server.closes).toEqual([1011]);
+    expect(logged()).toEqual(["imap session: failed: Error"]);
     expect(client.own.at(-1)).toBe("deleteAll");
   });
 
@@ -488,8 +495,7 @@ describe("the session object", () => {
     w.swap.mailbox = { forget: () => Promise.reject(new Error("no answer")) };
     await client.object.webSocketClose(client.server.socket);
     expect(vi.mocked(console.error).mock.calls).toContainEqual([
-      "imap session: forget failed",
-      expect.any(Error),
+      "imap session: forget failed: Error",
     ]);
     expect(client.own.at(-1)).toBe("deleteAll");
   });

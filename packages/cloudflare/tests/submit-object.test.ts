@@ -103,8 +103,7 @@ describe("ports.submit", () => {
     fail(w);
     const outcomes = await w.ports().submit(input());
     expect(outcomes.map((o) => o.kind)).toEqual(["accepted"]);
-    expect(console.error).toHaveBeenCalledOnce();
-    expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain("h1@hold.invalid");
+    expect(vi.mocked(console.error).mock.calls).toEqual([["submit: not kept: Error"]]);
   });
 
   test("held rows answer in envelope order, and a row outside this envelope is left out", async () => {
@@ -296,6 +295,7 @@ describe("the ways a session ends", () => {
     failing.state.mem.hook.refuse = () => true;
     await failing.frame(`MAIL FROM:<${USER}>\r\n`);
     expect(failing.server.closes).toEqual([1011]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([["submit session: failed: Error"]]);
     ended(failing);
   });
 

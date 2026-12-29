@@ -53,7 +53,7 @@ describe("emailWorker", () => {
     expect(pinged).toEqual(["mbx-sean"]);
     expect(rejects).toEqual([]);
     expect(world.rows("deliveries")).toHaveLength(1);
-    expect(logged).toHaveBeenCalledOnce();
+    expect(logged.mock.calls).toEqual([["imap ping failed for mailbox mbx-sean: Error"]]);
     logged.mockRestore();
   });
 

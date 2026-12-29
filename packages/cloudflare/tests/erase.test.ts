@@ -134,6 +134,7 @@ describe("a batch", () => {
       clock.set(DUE);
       await b.object.alarm();
       expect(erased(b)).toBe(0);
+      expect(vi.mocked(console.error).mock.calls).toEqual([["imap mailbox: erase failed: Error"]]);
       expect(b.state.alarm.at).toBe(DUE + 30_000);
       // Set before the pull and the batch touch D1, so a kill from there on resumes too.
       expect(alarms.length).toBeGreaterThan(0);

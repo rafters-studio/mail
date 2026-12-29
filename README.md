@@ -56,6 +56,12 @@ written.messageId; // the Message-ID it was written with
 
 More in [docs/getting-started.md](docs/getting-started.md), [docs/architecture.md](docs/architecture.md) and [docs/storage.md](docs/storage.md).
 
+## The bridge
+
+`bridge/` carries octets from TCP to the Worker and knows nothing of IMAP or SMTP. It writes one line per connection: `connection address=<address> end=<end> seconds=<n>`.
+
+`LOG_ADDRESS` decides what that line says of the client. Unset or `off`, the address is `-`. With `on`, it is the client's address. Any other value stops the bridge starting. The address still goes to the Worker and still counts against the caps either way.
+
 ## Development
 
 ```bash

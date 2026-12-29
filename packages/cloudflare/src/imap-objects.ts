@@ -9,7 +9,7 @@ import { timer, type Deadline } from "@rafters/mail/send";
 import { z } from "zod";
 import { type D1Like, d1Deliveries } from "./d1.ts";
 import { messageIdHash } from "./keys.ts";
-import { octets } from "./octets.ts";
+import { errorName, octets } from "./octets.ts";
 import { type R2Like, r2Blobs } from "./r2.ts";
 
 /** The part of an R2 object a mailbox reads. */
@@ -379,7 +379,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         try {
           await this.#mailbox(account).forget(this.#ctx.id.toString());
         } catch (error) {
-          console.error("imap session: forget failed", error);
+          console.error(`imap session: forget failed: ${errorName(error)}`);
         }
       }
       await this.#ctx.storage.deleteAll();
@@ -406,7 +406,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         return await work();
       } catch (error) {
         if (!this.#ended) {
-          console.error("imap session: failed", error);
+          console.error(`imap session: failed: ${errorName(error)}`);
           await this.#close(ws, 1011);
         }
         return false;
@@ -594,7 +594,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         const object = await this.#env.MAIL_BLOBS.get(row.blob);
         bytes = object === null ? null : new Uint8Array(await object.arrayBuffer());
       } catch (error) {
-        console.error(`imap mailbox: delivery ${row.id} waits for storage`, error);
+        console.error(`imap mailbox: delivery ${row.id} waits for storage: ${errorName(error)}`);
         this.#wait(row);
         return false;
       }
@@ -630,7 +630,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         });
         return true;
       } catch (error) {
-        console.error(`imap mailbox: delivery ${row.id}`, error);
+        console.error(`imap mailbox: delivery ${row.id}: ${errorName(error)}`);
         this.#skip(row.id, "unreadable", null, null);
         return false;
       }
@@ -712,7 +712,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       told.forEach((result, i) => {
         if (result.status === "rejected") {
           rejected = true;
-          console.error(`imap mailbox: telling ${names[i]} failed`, result.reason);
+          console.error(`imap mailbox: telling ${names[i]} failed: ${errorName(result.reason)}`);
         } else if (result.value === false) {
           sql.exec("DELETE FROM sessions WHERE name = ?", String(names[i]));
         }
@@ -985,7 +985,9 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         const result = results[i];
         if (result?.status !== "fulfilled") {
           failed += 1;
-          console.error(`imap mailbox: revoking ${target.name} failed`, result?.reason);
+          console.error(
+            `imap mailbox: revoking ${target.name} failed: ${errorName(result?.reason)}`,
+          );
           continue;
         }
         const count = z.number().parse(result.value);
@@ -1019,14 +1021,14 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       try {
         await this.#pull();
       } catch (error) {
-        console.error("imap mailbox: pull failed", error);
+        console.error(`imap mailbox: pull failed: ${errorName(error)}`);
       }
       if (this.#meta("tell-owed") !== null) this.#tellLater();
       try {
         if (await this.#eraseBatch()) await this.#ctx.storage.setAlarm(time() + 1);
         else await this.#arm();
       } catch (error) {
-        console.error("imap mailbox: erase failed", error);
+        console.error(`imap mailbox: erase failed: ${errorName(error)}`);
       }
     }
   }

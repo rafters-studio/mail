@@ -17,7 +17,7 @@ const registered = (
   table: "sessions" | "submit_sessions",
 ) => names(w.mailboxState.mem.sql.exec(`SELECT name FROM ${table} ORDER BY name`));
 /** The lines logged as errors. */
-const logged = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line));
+const logged = () => vi.mocked(console.error).mock.calls.map((line) => line.join(" "));
 
 beforeEach(() => {
   vi.stubGlobal("Response", UpgradeResponse);
@@ -53,9 +53,9 @@ describe("revoke", () => {
     await b.object.registerSubmission("submit-one");
 
     expect(await b.object.revoke()).toEqual({ told: 2, closed: 1, failed: 1 });
-    expect(logged().filter((line) => line === "imap mailbox: revoking submit-one failed")).toEqual([
-      "imap mailbox: revoking submit-one failed",
-    ]);
+    expect(logged().filter((line) => line.startsWith("imap mailbox: revoking submit-one"))).toEqual(
+      ["imap mailbox: revoking submit-one failed: Error"],
+    );
     expect(names(b.rows("SELECT name FROM submit_sessions"))).toEqual(["submit-one"]);
   });
 
@@ -168,7 +168,7 @@ describe("a submission session that ends", () => {
 
     await client.conn.object.webSocketClose(client.server.socket);
 
-    expect(logged()).toEqual(["submit session: forget failed"]);
+    expect(logged()).toEqual(["submit session: forget failed: Error"]);
     expect(client.own).toContain("deleteAll");
     expect(readState(client.state.mem.sql).size).toBe(0);
   });

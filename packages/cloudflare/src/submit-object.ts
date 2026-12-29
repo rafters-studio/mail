@@ -29,6 +29,7 @@ import {
   type SubmitStub,
 } from "./imap-objects.ts";
 import { blobKey, holdHash } from "./keys.ts";
+import { errorName } from "./octets.ts";
 import { type R2Like, r2Blobs } from "./r2.ts";
 import { d1Sends, outcomeFrom } from "./send-log.ts";
 
@@ -135,7 +136,7 @@ async function keep(
     });
     await ping(env.IMAP_MAILBOX, sent);
   } catch (error) {
-    console.error(`submit: not kept for ${input.holdKey}`, error);
+    console.error(`submit: not kept: ${errorName(error)}`);
   }
 }
 
@@ -337,7 +338,7 @@ export function submitObject<C extends DurableObjectStateLike, E extends SubmitB
           await this.#mailbox(account).forgetSubmission(this.#ctx.id.toString());
         }
       } catch (error) {
-        console.error("submit session: forget failed", error);
+        console.error(`submit session: forget failed: ${errorName(error)}`);
       }
       await this.#ctx.storage.deleteAll();
       this.#stored = null;
@@ -390,7 +391,7 @@ export function submitObject<C extends DurableObjectStateLike, E extends SubmitB
         sendFrames(ws, reply);
         if (session.closed()) await this.#close(ws, 1000);
       } catch (error) {
-        console.error("submit session: failed", error);
+        console.error(`submit session: failed: ${errorName(error)}`);
         await this.#close(ws, 1011);
       }
     }
