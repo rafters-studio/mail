@@ -7,9 +7,8 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { imapWorker, type NamespaceOf, type SessionStub } from "../src/index.ts";
-import { messageIdHash } from "../src/keys.ts";
 import { clock } from "./clock.ts";
-import { idAt, mail, MAILBOX, UpgradeResponse, world } from "./imap-world.ts";
+import { idAt, mail, UpgradeResponse, world } from "./imap-world.ts";
 
 // A 25 MiB message read in a child process takes seconds, and sampling its peak the longest.
 vi.setConfig({ testTimeout: 120_000 });
@@ -434,11 +433,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     Then("the mailbox opens, and the good delivery is there", async () => {
       expect(hostile.selected).toContain("* 5 EXISTS\r\n");
       expect(hostile.selected).toContain("A2 OK [READ-WRITE] SELECT completed\r\n");
-      // The mailbox holds each Message-ID as its keyed hash (FR-MAIL-052).
-      const ids = ["fields@x.test", "folded@x.test", "parts@x.test", "empty@x.test", "good@x"];
-      expect(hostile.held).toEqual(
-        await Promise.all(ids.map((id) => messageIdHash("secret", MAILBOX, id))),
-      );
+      expect(hostile.held).toEqual([0, 1, 2, 3, 4].map((n) => idAt(0x019cafbf0000 + n, n)));
     });
   });
 
@@ -720,6 +715,41 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(await say(fresh, "g FETCH 1 (FLAGS)\r\n")).toBe(
           "* 1 FETCH (FLAGS (\\Seen))\r\ng OK FETCH completed\r\n",
         );
+      });
+    },
+  );
+
+  Scenario(
+    "Different mail under one Message-ID reaches the person, and a copy of the same mail does not",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let c: Connection;
+
+      Given("a person's INBOX holding a message", async () => {
+        clock.set(T);
+        w = world();
+        w.deliver(idAt(T, 1), mail("one@x", "the first"));
+        c = await app(w, "selected");
+      });
+
+      When(
+        "a second message arrives with the same Message-ID and another Date, and then a mailing-list copy of the first",
+        async () => {
+          w.deliver(idAt(T + 1, 2), mail("one@x", "the second", "Tue, 3 Mar 2026 09:00:00 +0000"));
+          w.deliver(idAt(T + 2, 3), mail("one@x", "the first\r\n-- \r\nthe list"));
+          await w.mailbox().ping();
+          await pass(w, 0);
+        },
+      );
+
+      Then("the person sees both messages once each, and nothing is kept of the copy", async () => {
+        await c.frame("n NOOP\r\n");
+        const read = await say(c, "f FETCH 1:* (BODY.PEEK[TEXT])\r\n");
+        expect([...read.matchAll(/\{\d+\}\r\n(.*)\r\n/g)].map((m) => m[1])).toEqual([
+          "the first",
+          "the second",
+        ]);
+        expect([w.blobs.size, deliveries(w)]).toEqual([2, 2]);
       });
     },
   );

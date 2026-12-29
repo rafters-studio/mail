@@ -61,7 +61,7 @@ export function readDate(text: string): ReadDate {
     month < 0 ||
     !/^\d{2,4}$/.test(year) ||
     ![hour, minute, second].every((w) => /^\d\d$/.test(w)) ||
-    (/^[+-]/.test(zone) && !/^[+-]\d{4}$/.test(zone))
+    !/^([+-]\d{4}|[a-z].*)$/i.test(zone)
   ) {
     return { instant: null, problem: "not a date" };
   }

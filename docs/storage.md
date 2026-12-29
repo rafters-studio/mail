@@ -22,7 +22,7 @@ A mailbox id is part of every object key, so anyone who can list the bucket can 
 
 ## What SQLite holds
 
-Text that must be erasable is not written to SQLite, because deleting a row does not remove its text and the application cannot make it. `PRAGMA secure_delete`, `wal_checkpoint` and `VACUUM` are refused in D1 and in Durable Objects. So `deliveries` holds no sender or recipient, and a mailbox holds a keyed hash of a Message-ID, never the Message-ID.
+Text that must be erasable is not written to SQLite, because deleting a row does not remove its text and the application cannot make it. `PRAGMA secure_delete`, `wal_checkpoint` and `VACUUM` are refused in D1 and in Durable Objects. So `deliveries` holds no sender or recipient, and a mailbox holds a keyed hash of a Message-ID and its Date, never the Message-ID. For a Sent copy and a notice, which mail writes, it is of the Message-ID alone.
 
 `submissions`, `sends` and `send_events` still hold subjects, visible Message-IDs and recipients. A retry answers from them, so they need their own decision.
 
@@ -36,12 +36,12 @@ With a retention rule, set with `setRetention(until)` on the mailbox object, the
 
 What stays, on Cloudflare:
 
-| Where                                    | What                                                                        | For how long                                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The mailbox object's SQLite              | A tombstone: UID, blob key, keyed hash of the Message-ID, flags, size, date | As long as the mailbox. A delivery matching it is dropped, so deleted mail does not come back. |
-| D1, through Time Travel                  | The deleted `deliveries` row: blob key, mailbox, date, how it came          | 30 days on a paid plan, 7 on the free plan, with no documented way to turn it off              |
-| Durable Objects, through recovery        | Earlier states of the mailbox's SQLite                                      | 30 days                                                                                        |
-| D1 `submissions`, `sends`, `send_events` | Subject, visible Message-ID, recipients of what was sent                    | Until the send log has its own rule. Deleting these makes a retry send again.                  |
+| Where                                    | What                                                                                 | For how long                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| The mailbox object's SQLite              | A tombstone: UID, blob key, keyed hash of the Message-ID and Date, flags, size, date | As long as the mailbox. A delivery matching it is dropped, so deleted mail does not come back. |
+| D1, through Time Travel                  | The deleted `deliveries` row: blob key, mailbox, date, how it came                   | 30 days on a paid plan, 7 on the free plan, with no documented way to turn it off              |
+| Durable Objects, through recovery        | Earlier states of the mailbox's SQLite                                               | 30 days                                                                                        |
+| D1 `submissions`, `sends`, `send_events` | Subject, visible Message-ID, recipients of what was sent                             | Until the send log has its own rule. Deleting these makes a retry send again.                  |
 
 The D1 and Durable Object periods are Cloudflare's documented figures and have not been measured here. Nor has R2 after a delete, how late a production alarm runs, or what real mail apps do at the logout, in IDLE or on the NO.
 
