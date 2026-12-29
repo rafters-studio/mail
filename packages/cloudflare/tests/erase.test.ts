@@ -185,13 +185,14 @@ const redeliver = (b: Box, id: string, blob: string) =>
 
 describe("work found by a pull", () => {
   test.each(["no session", "a session"])(
-    "falls due during the alarm, and with %s a failed delete is retried in 30 s",
+    "falls due during the alarm, and with %s a failed delete is retried in 30 s, leaving the message held",
     async (who) => {
       const b = box();
       b.deliver(idAt(T, 1), mail("held@x"));
       await b.object.ping();
       if (who === "a session") await b.object.register("reader");
       b.deliver(idAt(T + 1, 2), mail("held@x", "other bytes"));
+      const remove = b.env.MAIL_BLOBS.delete;
       b.env.MAIL_BLOBS.delete = async () => {
         throw new Error("R2 is out");
       };
@@ -199,6 +200,11 @@ describe("work found by a pull", () => {
       b.state.alarm.at = null;
       await b.object.alarm();
       expect(b.state.alarm.at).toBe(T + 30_000);
+      b.env.MAIL_BLOBS.delete = remove;
+      clock.set(T + 30_000);
+      await b.object.alarm();
+      expect([deliveries(b), ...b.blobs.keys()]).toEqual([1, `blob/${idAt(T, 1)}`]);
+      expect(b.rows("SELECT * FROM skipped")).toEqual([]);
     },
   );
 
