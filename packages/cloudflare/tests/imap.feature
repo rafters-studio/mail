@@ -71,3 +71,21 @@ Feature: A mail app reads mail over IMAP
     Given a person's INBOX open in a mail app in IDLE
     When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works
     Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
+
+  @criterion-24
+  Scenario: A message a person deletes is erased after the window and does not come back
+    Given a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change
+    When the person expunges two of them in their mail app, and the window passes on the mailbox's clock
+    Then their bytes and rows are gone, the second app's FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back
+
+  @criterion-25
+  Scenario: A retention rule keeps a deleted message's bytes until it ends
+    Given a mailbox with a retention rule that ends after the window
+    When the person expunges a message, and the window passes on the mailbox's clock
+    Then a fresh SELECT does not show the message, its bytes are still stored, and they are erased when the rule ends
+
+  @criterion-26
+  Scenario: A silent session is logged out, and an idling one is not
+    Given a mail app's session past LOGIN, and another mail app's session in IDLE
+    When 30 minutes pass on the sessions' clock with no command from either
+    Then the first is sent BYE and closed, and the idling session stays open

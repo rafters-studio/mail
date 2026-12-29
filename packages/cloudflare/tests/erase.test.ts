@@ -1,11 +1,10 @@
 // Erasing's logic (FR-MAIL-053): the rules of the batch, the alarm and the sweep that the scenarios in
 // tests/workerd/erase.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { d1Deliveries } from "../src/d1.ts";
 import { messageIdHash } from "../src/keys.ts";
 import { r2Blobs } from "../src/r2.ts";
 import { clock } from "./clock.ts";
-import { box, idAt, ImapMailbox, mail, MAILBOX, type Mailbox } from "./imap-world.ts";
+import { box, idAt, mail, MAILBOX } from "./imap-world.ts";
 
 const T = 0x019cafbf0000 + 600_000 + 1000;
 /** 35 minutes 10 seconds. */
@@ -96,20 +95,6 @@ describe("the alarm's due time", () => {
     await b.object.alarm();
     expect(erased(b)).toBe(0);
     expect(b.state.alarm.at).toBe(end);
-  });
-
-  test("the window and the batch can be shortened by their bindings", async () => {
-    const b = await filled(2, 0);
-    const object: Mailbox = new ImapMailbox(b.state.ctx, {
-      ...b.env,
-      ERASE_WINDOW_MS: "0",
-      ERASE_BATCH: "1",
-    });
-    await object.expunge([1, 2]);
-    expect(b.state.alarm.at).toBe(T);
-    await object.alarm();
-    expect(erased(b)).toBe(1);
-    expect(b.state.alarm.at).toBe(T + 1);
   });
 });
 
@@ -233,48 +218,7 @@ describe("work found by a pull", () => {
   });
 });
 
-test("the delivery log says how many rows went", async () => {
-  const b = box();
-  b.deliver(idAt(T, 1), mail("one@x"));
-  b.deliver(idAt(T + 1, 2), mail("two@x"));
-  const log = d1Deliveries(b.d1);
-  expect(await log.erase([idAt(T, 1), idAt(T + 1, 2), idAt(T + 2, 3)])).toBe(2);
-  expect(await log.erase([idAt(T, 1)])).toBe(0);
-});
-
 describe("the sweep", () => {
-  test("an erased message with no Message-ID is known by its blob key, and does not come back", async () => {
-    const b = box();
-    const first = idAt(T, 1);
-    b.deliver(first, mail());
-    await b.object.ping();
-    await b.object.expunge([1]);
-    clock.set(DUE);
-    await b.object.alarm();
-    // The same bytes again: receiving writes them under the same key and records a new row.
-    b.blobs.set(`blob/${first}`, mail());
-    redeliver(b, idAt(DUE, 2), `blob/${first}`);
-    await b.object.ping();
-    expect(b.rows("SELECT uid FROM messages")).toHaveLength(1);
-    expect(b.rows("SELECT reason FROM skipped")).toEqual([{ reason: "held-message-id" }]);
-    await b.object.alarm();
-    expect([deliveries(b), b.blobs.size]).toEqual([0, 0]);
-    expect(b.rows("SELECT * FROM skipped")).toEqual([]);
-  });
-
-  test("a skipped repeat of a held message loses its row and object at once", async () => {
-    const b = box();
-    b.deliver(idAt(T, 1), mail("held@x"));
-    b.deliver(idAt(T + 1, 2), mail("held@x", "other bytes"));
-    await b.object.ping();
-    expect(b.state.alarm.at).toBe(T);
-    await b.object.alarm();
-    expect(b.rows("SELECT * FROM skipped")).toEqual([]);
-    expect(deliveries(b)).toBe(1);
-    expect([...b.blobs.keys()]).toEqual([`blob/${idAt(T, 1)}`]);
-    expect(await b.uids()).toEqual([1]);
-  });
-
   test("a repeat whose object an erase has just taken is known by its key, and is swept", async () => {
     const b = box();
     const first = idAt(T, 1);

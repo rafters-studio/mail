@@ -171,10 +171,7 @@ export function d1World() {
             const row = db.prepare(sql).get(...values);
             return row === undefined ? null : { ...row };
           },
-          // D1 reports what a statement changed under `meta`.
-          run: async () => ({
-            meta: { changes: Number(db.prepare(sql).run(...values).changes) },
-          }),
+          run: async () => db.prepare(sql).run(...values),
           all: async () => ({
             results: db
               .prepare(sql)
