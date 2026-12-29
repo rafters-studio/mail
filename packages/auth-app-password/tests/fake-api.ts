@@ -3,6 +3,7 @@ import type { Permissions, VerifyApi } from "../src/app-password.ts";
 
 export type Key = {
   id: string;
+  account: string;
   email: string;
   password: string;
   permissions: Permissions;
@@ -28,7 +29,7 @@ export function fakeApi(keys: Key[]): VerifyApi & { calls: () => number } {
       );
       if (key === undefined || !EMAIL.test(body.email)) throw new Refused("Invalid app password");
       return {
-        user: { id: `user-${key.email}`, email: key.email },
+        user: { id: key.account },
         key: { id: key.id, permissions: key.permissions },
       };
     },

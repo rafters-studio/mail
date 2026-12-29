@@ -1,4 +1,4 @@
-// An app-password login (research 01a1adec): verify through better-auth's endpoint; the mailbox is the verified user's email.
+// An app-password login (research 01a1adec): verify through better-auth's endpoint; the mailbox is the account's id, never the address (FR-MAIL-052).
 /** What a key may do: resources, each with its actions, as platform-kit gives them. */
 export type Permissions = Record<string, string[]>;
 /** The verify call's input: the person's email and the password, with the host the call is made on. */
@@ -8,7 +8,7 @@ export type VerifyInput = {
 };
 /** The verify call's result (platform-kit#78): the account, and the key that logged in with what it may do. */
 export type Verified = {
-  user: { id: string; email: string };
+  user: { id: string };
   key: { id: string; permissions: Permissions };
 };
 /** The server-only verify endpoint of better-auth's app-password plugin, as mail takes it. */
@@ -58,6 +58,6 @@ export function appPasswordLogin(
       throw error;
     }
     if (!allows(verified.key.permissions, permission)) return null;
-    return verified.user.email;
+    return verified.user.id;
   };
 }
