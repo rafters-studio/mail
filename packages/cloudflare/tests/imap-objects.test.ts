@@ -8,6 +8,7 @@ import { clock } from "./clock.ts";
 import { expire, pending } from "./deadline.ts";
 import {
   box,
+  DATE,
   fakeState,
   gate,
   held,
@@ -71,33 +72,36 @@ describe("the mailbox object", () => {
     expect(cursor()).toBe(before);
   });
 
-  test("a Message-ID already held, expunged or not, adds no message and leaves a skipped row", async () => {
+  test("a repeat of a message, expunged or not, adds no message and leaves a skipped row", async () => {
     const b = box();
     b.deliver(idAt(T, 1), mail("held@x"));
     b.deliver(idAt(T + 1, 2), mail("gone@x"));
     await b.object.ping();
     await b.object.setFlags(2, "replace", ["\\Deleted"]);
     await b.object.expunge([2]);
-    b.deliver(idAt(T + 2, 3), mail("held@x"));
+    // The same moment, written another way.
+    b.deliver(idAt(T + 2, 3), mail("held@x", "hello", "Mon, 2 Mar 2026 12:00:00 -0500"));
     b.deliver(idAt(T + 3, 4), mail("gone@x"));
     await b.object.ping();
     expect(b.rows("SELECT uid FROM messages")).toHaveLength(2);
-    const hashOf = (id: string) => messageIdHash("secret", MAILBOX, id);
+    const hashOf = (id: string) => messageIdHash("secret", MAILBOX, `${id}\0${Date.parse(DATE)}`);
     expect(b.rows("SELECT delivery, reason, mid_hash FROM skipped ORDER BY delivery")).toEqual([
       { delivery: idAt(T + 2, 3), reason: "held-message-id", mid_hash: await hashOf("held@x") },
       { delivery: idAt(T + 3, 4), reason: "held-message-id", mid_hash: await hashOf("gone@x") },
     ]);
   });
 
-  test("a message with no Message-ID, or one over 998 octets, is always added", async () => {
+  test("a message with no Message-ID, one over 998 octets, or no Date is always added", async () => {
     const b = box();
     const long = `${"a".repeat(1000)}@x`;
     b.deliver(idAt(T, 1), mail());
     b.deliver(idAt(T + 1, 2), mail());
     b.deliver(idAt(T + 2, 3), mail(long));
     b.deliver(idAt(T + 3, 4), mail(long));
+    b.deliver(idAt(T + 4, 5), mail("undated@x", "hello", null));
+    b.deliver(idAt(T + 5, 6), mail("undated@x", "hello", null));
     await b.object.ping();
-    expect(await b.uids()).toEqual([1, 2, 3, 4]);
+    expect(await b.uids()).toEqual([1, 2, 3, 4, 5, 6]);
     expect(b.rows("SELECT mid_hash FROM messages WHERE mid_hash IS NOT NULL")).toEqual([]);
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
   });
@@ -133,8 +137,9 @@ describe("the mailbox object", () => {
     };
     b.state.mem.hook.refuse = (sql, values) =>
       sql.includes("INTO messages") && values.includes(bad);
-    b.deliver(idAt(T, 1), mail("held@x"));
-    b.deliver(repeat, mail("held@x"));
+    // A Sent copy and its retry, known by the Message-ID alone, which the waiting row has to remember.
+    b.deliver(idAt(T, 1), mail("held@x"), "submission");
+    b.deliver(repeat, mail("held@x", "hello", "Mon, 2 Mar 2026 17:00:01 +0000"), "submission");
     b.deliver(gone, null);
     b.deliver(bad, mail("bad@x"));
     // No Message-ID to know it by: if its waiting row stayed, every later pull would take it again.

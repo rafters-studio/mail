@@ -255,14 +255,14 @@ export function box(
     BLOB_SECRET: "secret",
   };
   const object: Mailbox = new Mailbox(state.ctx, env);
-  const deliver = (id: string, bytes: Uint8Array | null) => {
+  const deliver = (id: string, bytes: Uint8Array | null, via = "cloudflare") => {
     const blob = `blob/${id}`;
     if (bytes !== null) blobs.set(blob, bytes);
     d.db
       .prepare(
         "INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(id, blob, MAILBOX, "2026-03-02T17:00:00.000Z", "cloudflare");
+      .run(id, blob, MAILBOX, "2026-03-02T17:00:00.000Z", via);
   };
   const rows = (sql: string) => [...state.mem.sql.exec(sql)];
   const uids = async () =>
@@ -270,12 +270,16 @@ export function box(
   return { ...d, object, state, env, blobs, told, hold, deliver, rows, uids };
 }
 
-/** A message of its own bytes; with an id it carries that Message-ID. */
-export function mail(messageId: string | null = null, body = "hello"): Uint8Array {
+export const DATE = "Mon, 2 Mar 2026 17:00:00 +0000";
+/** A message of its own bytes; with an id it carries that Message-ID, and with null for its date no Date. */
+export function mail(
+  messageId: string | null = null,
+  body = "hello",
+  date: string | null = DATE,
+): Uint8Array {
   const id = messageId === null ? "" : `Message-ID: <${messageId}>\r\n`;
-  return new TextEncoder().encode(
-    `From: mary@example.net\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n${id}\r\n${body}\r\n`,
-  );
+  const sent = date === null ? "" : `Date: ${date}\r\n`;
+  return new TextEncoder().encode(`From: mary@example.net\r\n${sent}${id}\r\n${body}\r\n`);
 }
 
 /** A namespace whose stubs `reach` makes from the id; a name and a hex are never one id. */

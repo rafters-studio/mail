@@ -90,6 +90,12 @@ Feature: A mail app reads mail over IMAP
     When the first, which has not heard, opens the message and then closes the mailbox
     Then a fresh SELECT shows the message, and it is not marked deleted
 
+  @criterion-5
+  Scenario: Different mail under one Message-ID reaches the person, and a copy of the same mail does not
+    Given a person's INBOX holding a message
+    When a second message arrives with the same Message-ID and another Date, and then a mailing-list copy of the first
+    Then the person sees both messages once each, and nothing is kept of the copy
+
   @criterion-24
   Scenario: A message a person deletes is erased after the window and does not come back
     Given a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change

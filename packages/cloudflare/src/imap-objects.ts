@@ -4,7 +4,7 @@
 // saved before it is sent, and a woken object goes on from what was saved. Durable Objects are classes by
 // Cloudflare's definition, so these are the exception to the writer's one class.
 import { createImapSession, type ImapSession, type ImapStore } from "@rafters/mail/imap";
-import { binary, readMessage } from "@rafters/mail/read";
+import { binary, type Read, readMessage } from "@rafters/mail/read";
 import { timer, type Deadline } from "@rafters/mail/send";
 import { z } from "zod";
 import { type D1Like, d1Deliveries } from "./d1.ts";
@@ -165,7 +165,12 @@ const messageRowSchema = z
     internalDate: new Date(row.internal_date),
     size: row.size,
   }));
-const deliverySchema = z.object({ id: z.string(), blob: z.string(), received_at: z.string() });
+const deliverySchema = z.object({
+  id: z.string(),
+  blob: z.string(),
+  received_at: z.string(),
+  via: z.string(),
+});
 
 const MAILBOX_TABLES = [
   `CREATE TABLE IF NOT EXISTS messages (
@@ -190,12 +195,24 @@ const MAILBOX_TABLES = [
     blob TEXT,
     skipped_at INTEGER NOT NULL
   )`,
-  "CREATE TABLE IF NOT EXISTS waiting (delivery TEXT PRIMARY KEY, blob TEXT NOT NULL, received_at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS waiting (delivery TEXT PRIMARY KEY, blob TEXT NOT NULL, received_at TEXT NOT NULL, via TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS sessions (name TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS submit_sessions (name TEXT PRIMARY KEY)",
 ];
 const MESSAGE_COLUMNS = "uid, flags, internal_date, size";
+
+/**
+ * Form 01a19daa, Pulling: what a repeat of this message has too. Its Message-ID and the moment of its Date,
+ * since some senders put one Message-ID on different mail. For what mail wrote itself, a Sent copy or a
+ * notice, the Message-ID alone, since a retry can carry a new Date. Null when nothing tells a repeat.
+ */
+function identity({ messageId, date }: Read, via: string): string | null {
+  if (messageId === null || messageId.length > MAX_MESSAGE_ID) return null;
+  if (via === "submission" || via === "notice") return messageId;
+  const sent = date?.instant ?? null;
+  return sent === null ? null : `${messageId}\0${sent.getTime()}`;
+}
 
 /** How `ImapStore.setFlags` changes a message's flags. */
 type FlagChange = Parameters<ImapStore["setFlags"]>[3];
@@ -566,16 +583,17 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
      */
     #wait(row: z.output<typeof deliverySchema>): void {
       this.#ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO waiting (delivery, blob, received_at) VALUES (?, ?, ?)",
+        "INSERT OR IGNORE INTO waiting (delivery, blob, received_at, via) VALUES (?, ?, ?, ?)",
         row.id,
         row.blob,
         row.received_at,
+        row.via,
       );
     }
 
     /**
      * Form 01a19daa, Pulling: one delivery becomes one message or one skipped row, or waits while
-     * storage fails to give its bytes (FR-MAIL-034-c20). A Message-ID is shown to the person once,
+     * storage fails to give its bytes (FR-MAIL-034-c20). A message is shown to the person once,
      * expunged or not; a message at fault, from a stranger or from damage, must not stop every later
      * pull. It says whether a message was added.
      */
@@ -603,13 +621,10 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
           this.#skip(row.id, "no-blob", null, null);
           return false;
         }
-        const found = readMessage(bytes).messageId;
-        const messageId = found !== null && found.length <= MAX_MESSAGE_ID ? found : null;
+        const same = identity(readMessage(bytes), row.via);
         const mailbox = z.string().parse(this.#ctx.id.name);
         const midHash =
-          messageId === null
-            ? null
-            : await messageIdHash(this.#env.BLOB_SECRET, mailbox, messageId);
+          same === null ? null : await messageIdHash(this.#env.BLOB_SECRET, mailbox, same);
         const [held] = sql.exec("SELECT 1 FROM messages WHERE mid_hash = ?", midHash);
         if (held !== undefined) {
           this.#skip(row.id, "held-message-id", midHash, row.blob);
@@ -649,7 +664,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       let after = this.#meta("cursor") ?? "";
       let added = false;
       const waiting = [
-        ...sql.exec("SELECT delivery AS id, blob, received_at FROM waiting ORDER BY id"),
+        ...sql.exec("SELECT delivery AS id, blob, received_at, via FROM waiting ORDER BY id"),
       ];
       for (const raw of waiting) {
         if (await this.#take(deliverySchema.parse(raw))) added = true;
@@ -657,7 +672,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       let page: Record<string, unknown>[];
       do {
         ({ results: page } = await this.#env.MAIL_DB.prepare(
-          `SELECT id, blob, received_at FROM deliveries WHERE mailbox = ? AND id > ? ORDER BY id LIMIT ${PAGE}`,
+          `SELECT id, blob, received_at, via FROM deliveries WHERE mailbox = ? AND id > ? ORDER BY id LIMIT ${PAGE}`,
         )
           .bind(mailbox, after)
           .all());
