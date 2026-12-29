@@ -1,0 +1,5 @@
+---
+"@rafters/mail": minor
+---
+
+`@rafters/mail/message` writes an email as the bytes to send. `createMail({ domain })` gives three functions. `compose` writes a new message from one document, as text and as HTML every mail client keeps. `replyTo` answers a message: it quotes it and writes `In-Reply-To` and `References`, so the reply threads, and `all: true` answers everyone. `forward` passes a message on with its attachments. With `attach: true` it attaches the original itself too, from the bytes you give as the original's `raw`, which must be 7bit; with no `raw`, nothing more is attached. What cannot be written throws `MailWriteError`, with a `code` and the `field` at fault, before anything is written. A domain, or an original, that does not fit its schema throws a `ZodError` instead. `@rafters/mail/document` has the schemas for what a message says: paragraphs, lists, quotes and forwards, with links, emphasis and line breaks. `@rafters/mail/address` has those for the addresses it is from and to.

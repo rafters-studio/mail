@@ -1,6 +1,6 @@
 {
   "name": "@rafters/mail-resend",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "Send mail for @rafters/mail through Resend",
   "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/resend#readme",
   "bugs": {
