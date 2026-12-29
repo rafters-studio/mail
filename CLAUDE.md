@@ -39,15 +39,18 @@ Parsing, threading and classification are not built. The 0.1.0 packages that cla
 
 ## Testing
 
-Two-tier testing, all in `tests/` mirroring source tree (never colocated):
+Tests live in `tests/`, mirroring the source tree (never colocated):
 
-| Tier     | Runner                                 | Pattern                                       | Purpose                                         |
-| -------- | -------------------------------------- | --------------------------------------------- | ----------------------------------------------- |
-| Scenario | Vitest 5 with @amiceli/vitest-cucumber | `*.steps.ts` (Node), `*.workerd.ts` (workerd) | The steps of a generated feature in `features/` |
-| E2E      | playwright                             | e2e tests                                     | Full integration flows                          |
+| Kind     | Runner                                 | Pattern                                       | Purpose                                                               |
+| -------- | -------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------- |
+| Unit     | Vitest 5                               | `*.test.ts`                                   | Logic: the rules of a pure function                                   |
+| Scenario | Vitest 5 with @amiceli/vitest-cucumber | `*.steps.ts` (Node), `*.workerd.ts` (workerd) | Behaviour: the steps of a feature file that sits beside the step file |
+| E2E      | playwright                             | e2e tests                                     | Full integration flows                                                |
 
+- Logic gets a unit test. The builder writes it, and no spec names it.
+- Each thing a user does gets one scenario, the whole behaviour start to finish, against the real thing; the issue carries the same scenario.
+- Nothing else.
 - Zocker for mock data from Zod schemas
-- Every test is the steps of a scenario that `node scripts/features.mjs` writes from a requirement into `features/`, never edited. A step file names the criteria it implements with `owns()`, and `packages/core/tests/owned.steps.ts` fails on a scenario no test or two tests own, and on a bare `it`, `test` or `describe`.
 - Constructor mocks use `class` syntax: `vi.fn(class )` not arrow functions (Vitest 5)
 - Use `mockReset()` not `clearAllMocks()` for mocks with rejection overrides
 
