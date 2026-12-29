@@ -1,0 +1,43 @@
+{
+  "name": "@rafters/mail-auth-app-password",
+  "version": "0.0.0",
+  "description": "App-password login for @rafters/mail through a verify call",
+  "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/auth-app-password#readme",
+  "bugs": {
+    "url": "https://github.com/rafters-studio/mail/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rafters-studio/mail.git",
+    "directory": "packages/auth-app-password"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/app-password.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vp test run",
+    "test:watch": "vp test watch",
+    "test:coverage": "vp test run --coverage",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist coverage"
+  },
+  "devDependencies": {
+    "@amiceli/vitest-cucumber": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
