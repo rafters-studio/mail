@@ -39,6 +39,11 @@ function database(name: string) {
 /** The sending tables. */
 export const sendingDb = () => database("0002_sending");
 
+/** Form 01a19d25, The way out of a held row: the statement an operator runs. */
+export const RELEASE = `UPDATE sends SET state = 'refused', final = 0, stage = 'provider', code = NULL,
+  text = 'released by hand', updated_at = ?
+WHERE message_id = ? AND recipient = ?`;
+
 // The seed directory of reference 01a19a9e.
 const SEED = `
 INSERT INTO mailboxes (id) VALUES ('mbx-sean'), ('mbx-ops'), ('mbx-lists'), ('mbx-support');

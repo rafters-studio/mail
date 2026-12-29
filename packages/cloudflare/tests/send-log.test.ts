@@ -2,7 +2,7 @@
 import type { Outcome, SendEvent } from "@rafters/mail/send";
 import { describe, expect, test } from "vite-plus/test";
 import { d1Events, d1History, d1Sends } from "../src/index.ts";
-import { sendingDb } from "./sqlite.ts";
+import { RELEASE, sendingDb } from "./sqlite.ts";
 
 const ID = "m1@x.example";
 const AT = new Date("2026-11-02T12:00:00Z");
@@ -28,10 +28,6 @@ const refused = (recipient: string, final: boolean): Outcome => ({
   code: final ? 550 : 451,
   text: "no",
 });
-// Form 01a19d25, The way out of a held row: the statement an operator runs.
-const RELEASE = `UPDATE sends SET state = 'refused', final = 0, stage = 'provider', code = NULL,
-  text = 'released by hand', updated_at = ?
-WHERE message_id = ? AND recipient = ?`;
 
 const event = (over: Partial<SendEvent>): SendEvent => ({
   provider: "resend",

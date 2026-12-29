@@ -1,5 +1,4 @@
 # Generated from legion requirement NFR-MAIL-001, revision 2026-11-07T04:46:19.901182+00:00.
-# Do not edit: regenerate with scripts/features.mjs.
 
 Feature: Each part loads alone
 

@@ -14,15 +14,11 @@ import { d1History, d1Sends, type History, sendingWorker } from "../src/index.ts
 import { clock } from "./clock.ts";
 import { BOUNCED } from "./documented-events.ts";
 import { MAILBOX } from "./imap-world.ts";
-import { sendingDb } from "./sqlite.ts";
+import { RELEASE, sendingDb } from "./sqlite.ts";
 import { input, submitWorld } from "./submit-world.ts";
 
 const MARY = "mary@example.net";
 const JANE = "j-brown@other.example";
-// Form 01a19d25, The way out of a held row: the statement an operator runs.
-const RELEASE = `UPDATE sends SET state = 'refused', final = 0, stage = 'provider', code = NULL,
-  text = 'released by hand', updated_at = ?
-WHERE message_id = ? AND recipient = ?`;
 
 type Db = ReturnType<typeof sendingDb>;
 
