@@ -106,8 +106,8 @@ const STATUS_ITEMS = new Map<string, (o: Opened) => number>([
 ]);
 
 /**
- * RFC 3501 2.3.1.2: a view as saved. A message is in `flags` under exactly one list, copied because
- * FETCH and STORE change a view's flags in place; the same flags in another order are another entry.
+ * RFC 3501 2.3.1.2: a view as saved. A message is in `flags` under exactly one list; the
+ * same flags in another order are another entry.
  */
 function savedView(account: string, box: Box): Omit<Extract<Phase, { name: "selected" }>, "name"> {
   const groups = new Map<string, { flags: string[]; uids: number[] }>();

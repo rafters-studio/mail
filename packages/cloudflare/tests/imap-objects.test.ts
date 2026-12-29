@@ -174,6 +174,7 @@ describe("the mailbox object", () => {
     expect(await set("remove", "$WORK")).toEqual([["\\Flagged", "\\Seen"], 1]);
     expect(await set("remove", "\\Draft")).toEqual([["\\Flagged", "\\Seen"], 0]);
     expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 1]);
+    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 0]);
     await b.object.setFlags(1, "add", ["\\Deleted"]);
     await b.object.expunge([1]);
     expect(await set("add", "\\Answered")).toEqual([["\\Draft", "\\Deleted", "\\Answered"], 1]);

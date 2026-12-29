@@ -799,7 +799,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
 
     /**
      * Form 01a19daa: the row's flags change, from what it holds now, and every session hears of it.
-     * An add or a remove that changes nothing, as each read of a read message is, tells no one.
+     * One that changes nothing, as each read of a read message is, tells no one.
      */
     async setFlags(uid: number, change: FlagChange, flags: string[]): Promise<string[]> {
       const { sql } = this.#ctx.storage;
@@ -807,7 +807,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         const [row] = sql.exec("SELECT flags FROM messages WHERE uid = ?", uid);
         const held = z.array(z.string()).parse(JSON.parse(String(row?.["flags"] ?? "[]")));
         const next = changed(held, change, flags);
-        const wrote = change === "replace" || next.join(" ") !== held.join(" ");
+        const wrote = next.join(" ") !== held.join(" ");
         if (wrote) {
           sql.exec("UPDATE messages SET flags = ? WHERE uid = ?", JSON.stringify(next), uid);
           this.#owe();
