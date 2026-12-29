@@ -21,6 +21,13 @@
       "database_id": "REPLACE_ME",
       "migrations_dir": "node_modules/@rafters/mail-cloudflare/migrations",
     },
+    // better-auth's tables, bound to this Worker alone so no other can read password hashes.
+    {
+      "binding": "AUTH_DB",
+      "database_name": "mail-example-auth",
+      "database_id": "REPLACE_ME_TOO",
+      "migrations_dir": "auth-migrations",
+    },
   ],
   "r2_buckets": [{ "binding": "MAIL_BLOBS", "bucket_name": "mail-example" }],
   "send_email": [{ "name": "EMAIL" }],
