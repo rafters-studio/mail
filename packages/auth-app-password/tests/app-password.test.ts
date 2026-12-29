@@ -4,8 +4,10 @@ import { fakeApi, type Key } from "./fake-api.ts";
 
 const READ = { imap: ["connect"] };
 const SEND = { smtp: ["send"] };
+const ACCOUNT = "01890a5d-ac96-774b-bcce-b302099a8057";
 const key = (over: Partial<Key> = {}): Key => ({
   id: "key-1",
+  account: ACCOUNT,
   email: "alice@example.test",
   password: "s3cret",
   permissions: { ...READ, ...SEND },
@@ -13,9 +15,9 @@ const key = (over: Partial<Key> = {}): Key => ({
 });
 
 describe("appPasswordLogin", () => {
-  it("gives the verified user's email as the mailbox for a key that holds the permission", async () => {
+  it("gives the account's id as the mailbox for a key that holds the permission", async () => {
     const login = appPasswordLogin(fakeApi([key()]), "mail.test", READ);
-    expect(await login("alice@example.test", "s3cret")).toBe("alice@example.test");
+    expect(await login("alice@example.test", "s3cret")).toBe(ACCOUNT);
   });
 
   it("folds the case of the user and sends the host over https", async () => {
@@ -24,7 +26,7 @@ describe("appPasswordLogin", () => {
       async verifyAppPassword(input) {
         seen.push(input);
         return {
-          user: { id: "u", email: "alice@example.test" },
+          user: { id: "u" },
           key: { id: "k", permissions: READ },
         };
       },
