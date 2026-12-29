@@ -1,5 +1,5 @@
 // Erasing's logic (FR-MAIL-053): the rules of the batch, the alarm and the sweep that the scenarios in
-// tests/workerd/erase.feature do not show, on node:sqlite and in memory.
+// imap.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { messageIdHash } from "../src/keys.ts";
 import { r2Blobs } from "../src/r2.ts";

@@ -322,6 +322,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       let c: Connection;
 
       Given("a client connected through the IMAP Worker that has not logged in", async () => {
+        clock.set(T);
         c = await world().connect();
         c.own.length = 0;
       });
@@ -338,8 +339,9 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(c.own.filter((entry) => entry === "send")).toHaveLength(1000);
         expect(c.server.closes).toEqual([]);
         // The alarm set at the greeting is what closes a connection that has not logged in.
-        expect(c.state.alarm.at).not.toBeNull();
+        expect(c.state.alarm.at).toBe(T + 60_000);
         await c.evict().alarm();
+        expect(c.server.text()).not.toContain("BYE");
         expect(c.server.closes).toEqual([1000]);
         expect(c.own.at(-1)).toBe("deleteAll");
       });
@@ -615,7 +617,8 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         async () => {
           clock.set(T);
           w = world();
-          for (const n of [1, 2, 3]) w.deliver(idAt(T + n, n), mail(`${n}@x`));
+          for (const n of [1, 3]) w.deliver(idAt(T + n, n), mail(`${n}@x`));
+          w.deliver(idAt(T + 2, 2), mail());
           first = await app(w, "selected");
           second = await app(w, "selected");
         },
@@ -637,7 +640,12 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
           expect(await say(second, "f FETCH 1 (BODY.PEEK[])\r\n")).toBe(
             "f NO requested messages no longer exist\r\n",
           );
-          for (const n of [1, 2]) w.deliver(idAt(clock.now() + n, 10 + n), mail(`${n}@x`, "again"));
+          // One comes back by another road, in other bytes, and the one with no Message-ID in the same.
+          w.deliver(idAt(clock.now(), 11), mail("1@x", "again"));
+          const [same, again] = [`blob/${idAt(T + 2, 2)}`, idAt(clock.now(), 12)];
+          w.deliver(again, null);
+          w.blobs.set(same, mail());
+          w.db.prepare("UPDATE deliveries SET blob = ? WHERE id = ?").run(same, again);
           await w.mailbox().ping();
           await pass(w, 0);
           expect([w.blobs.size, deliveries(w)]).toEqual([1, 1]);
@@ -692,12 +700,15 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       const w = world();
       silent = await app(w, "logged-in");
       idler = await app(w, "idling");
+      clock.advance(60_000);
+      await silent.frame("n NOOP\r\n");
+      expect(idler.state.alarm.at).toBeNull();
     });
 
     When("30 minutes pass on the sessions' clock with no command from either", async () => {
       clock.advance(30 * 60_000);
       expect(silent.state.alarm.at).toBe(clock.now());
-      // The idler has no alarm left, but one already due when IDLE began can still run.
+      // One already due when IDLE began can still run.
       for (const { object } of [silent, idler]) await object.alarm();
     });
 

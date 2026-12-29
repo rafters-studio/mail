@@ -35,7 +35,7 @@ test("one command buffered past MAX_LITERAL plus MAX_LINE gets the BYE and leave
   expect(session.snapshot().buffer).toBe("");
 });
 
-test("a FETCH is refused only when it names messages and every one of them is gone", async () => {
+test("a FETCH with one message left, or that names none, is not refused", async () => {
   const store = memoryStore();
   const session = createImapSession({
     store: {
@@ -46,7 +46,6 @@ test("a FETCH is refused only when it names messages and every one of them is go
   });
   await session.receive(latin1(`${LOGIN}S SELECT INBOX\r\n`));
   const say = async (line: string) => binary(await session.receive(latin1(`${line}\r\n`)));
-  expect(await say("a FETCH 1 (BODY.PEEK[])")).toBe("a NO requested messages no longer exist\r\n");
   expect(await say("b FETCH 1:2 (BODY.PEEK[TEXT])")).toMatch(
     /^\* 2 FETCH [\s\S]*b OK FETCH completed\r\n$/,
   );
