@@ -5,9 +5,9 @@
 "@rafters/mail-react-email": minor
 ---
 
-BREAKING: 0.2.0 replaces 0.1.0 and keeps none of its API. `@rafters/mail` has no root export any more: import from its subpaths, such as `@rafters/mail/message`. No data carries over. Six packages stop at 0.1.0:
+BREAKING: 0.2.0 replaces 0.1.0. Of its API only the templates stay: `BaseEmail` and `OtpEmail`, imported from `@rafters/mail-react-email` itself, whose `/templates`, `/otp` and `/renderer` subpaths are gone. There, `renderTemplate` takes the place of `createReactEmailRenderer`. `@rafters/mail` has no root export any more: import from its subpaths, such as `@rafters/mail/message`. No data carries over. Six packages stop at 0.1.0:
 
-- `@rafters/mail-drizzle`: the tables are SQL migrations in `@rafters/mail-cloudflare`, used through D1 with no ORM.
+- `@rafters/mail-drizzle`: there is no ORM. `@rafters/mail-cloudflare` ships its own tables as SQL migrations and reads them through D1.
 - `@rafters/mail-imap`: now `@rafters/mail/imap`.
 - `@rafters/mail-imap-cloudflare`: now `imapObjects` and `imapWorker` in `@rafters/mail-cloudflare`.
 - `@rafters/mail-imap-server`: nothing here runs IMAP on Node. A mail app reaches the Worker through the bridge.
