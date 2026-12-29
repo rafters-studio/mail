@@ -801,7 +801,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
 
     /**
      * Form 01a19daa: hides those of the rows still marked \Deleted, giving their UIDs, and the alarm
-     * erases them after the window; an empty list, which every CLOSE sends, does nothing.
+     * erases them after the window; an empty list, which a CLOSE with nothing marked sends, does nothing.
      */
     async expunge(uids: number[]): Promise<number[]> {
       if (uids.length === 0) return [];

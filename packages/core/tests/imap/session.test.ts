@@ -52,3 +52,27 @@ test("a FETCH is refused only when it names messages and every one of them is go
   );
   expect(await say("c UID FETCH 99 (BODY.PEEK[])")).toBe("c OK UID FETCH completed\r\n");
 });
+
+test("EXPUNGE and UID EXPUNGE announce and drop only what the store says it removed", async () => {
+  const store = memoryStore();
+  const session = createImapSession({
+    store: {
+      ...store,
+      // Another app has just taken the mark off UID 1, so the store keeps it.
+      expunge: (account, mailbox, uids) =>
+        store.expunge(
+          account,
+          mailbox,
+          uids.filter((uid) => uid !== 1),
+        ),
+    },
+  });
+  await session.receive(latin1(`${LOGIN}S SELECT INBOX\r\n`));
+  const say = async (line: string) => binary(await session.receive(latin1(`${line}\r\n`)));
+  await say("a STORE 1:3 +FLAGS.SILENT (\\Deleted)");
+  expect(await say("b UID EXPUNGE 1:2")).toBe("* 2 EXPUNGE\r\nb OK UID EXPUNGE completed\r\n");
+  expect(await say("c EXPUNGE")).toBe("* 2 EXPUNGE\r\nc OK EXPUNGE completed\r\n");
+  expect(await say("d FETCH 1:2 (UID)")).toBe(
+    "* 1 FETCH (UID 1)\r\n* 2 FETCH (UID 4)\r\nd OK FETCH completed\r\n",
+  );
+});
