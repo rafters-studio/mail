@@ -65,3 +65,9 @@ Feature: A mail app reads mail over IMAP
     Given a mailbox holding a 25 MiB message
     When a mail app fetches it whole, by part and by partial range
     Then every fetch is answered, and the heap and its ArrayBuffers together stay under 100 MB
+
+  @criterion-1
+  Scenario: A message storage fails to give reaches the person once storage gives it
+    Given a person's INBOX open in a mail app in IDLE
+    When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works
+    Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
