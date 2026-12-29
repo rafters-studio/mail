@@ -606,6 +606,125 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
   );
 
   Scenario(
+    "A message a person un-deletes survives another app closing the mailbox",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let first: Connection;
+      let second: Connection;
+      let closed: string;
+
+      Given(
+        "a person's INBOX open in two mail apps, and a message the person marked deleted in the first",
+        async () => {
+          w = world();
+          w.deliver(idAt(T, 1), mail("kept@x", "still here"));
+          first = await app(w, "selected");
+          await first.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\n");
+          second = await app(w, "selected");
+        },
+      );
+
+      When(
+        "they take the mark off in the second, and the first closes the mailbox without having heard of it",
+        async () => {
+          await second.frame("d STORE 1 -FLAGS.SILENT (\\Deleted)\r\n");
+          closed = await say(first, "e CLOSE\r\n");
+          await w.mailboxState.settled();
+        },
+      );
+
+      Then(
+        "a fresh SELECT shows the message, and it can still be read once the erase window has passed",
+        async () => {
+          expect(closed).toBe("e OK CLOSE completed\r\n");
+          const fresh = await app(w, "logged-in");
+          expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
+          await pass(w, 36 * 60_000);
+          expect(await say(fresh, "f FETCH 1 (BODY.PEEK[TEXT])\r\n")).toBe(
+            "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\nf OK FETCH completed\r\n",
+          );
+        },
+      );
+    },
+  );
+
+  Scenario(
+    "A flag set in one mail app survives a change in another that has not heard of it",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let first: Connection;
+      let second: Connection;
+
+      Given("a person's INBOX open in two mail apps, with one message", async () => {
+        w = world();
+        w.deliver(idAt(T, 1), mail("one@x"));
+        first = await app(w, "selected");
+        second = await app(w, "selected");
+      });
+
+      When(
+        "they flag it in the first, and in the second, which has not heard, open it and mark it answered",
+        async () => {
+          // By sequence number, which reports nothing, so the second never hears of the flag first.
+          await first.frame("d STORE 1 +FLAGS.SILENT (\\Flagged)\r\n");
+          await second.frame("d FETCH 1 (BODY[])\r\n");
+          await second.frame("e STORE 1 +FLAGS.SILENT (\\Answered)\r\n");
+          await w.mailboxState.settled();
+        },
+      );
+
+      Then("both apps, once told, show it flagged, read and answered", async () => {
+        for (const c of [first, second]) {
+          await c.frame("n NOOP\r\n");
+          expect(await say(c, "f FETCH 1 (FLAGS)\r\n")).toBe(
+            "* 1 FETCH (FLAGS (\\Flagged \\Seen \\Answered))\r\nf OK FETCH completed\r\n",
+          );
+        }
+      });
+    },
+  );
+
+  Scenario(
+    "A message a person un-deletes stays un-deleted when the other app opens it",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let first: Connection;
+      let closed: string;
+
+      Given(
+        "a person's INBOX open in two mail apps, with a message marked deleted in the first and un-deleted in the second",
+        async () => {
+          w = world();
+          w.deliver(idAt(T, 1), mail("kept@x"));
+          first = await app(w, "selected");
+          await first.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\n");
+          const second = await app(w, "selected");
+          await second.frame("d STORE 1 -FLAGS.SILENT (\\Deleted)\r\n");
+          await w.mailboxState.settled();
+        },
+      );
+
+      When(
+        "the first, which has not heard, opens the message and then closes the mailbox",
+        async () => {
+          await first.frame("e FETCH 1 (BODY[])\r\n");
+          closed = await say(first, "f CLOSE\r\n");
+          await w.mailboxState.settled();
+        },
+      );
+
+      Then("a fresh SELECT shows the message, and it is not marked deleted", async () => {
+        expect(closed).toBe("f OK CLOSE completed\r\n");
+        const fresh = await app(w, "logged-in");
+        expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
+        expect(await say(fresh, "g FETCH 1 (FLAGS)\r\n")).toBe(
+          "* 1 FETCH (FLAGS (\\Seen))\r\ng OK FETCH completed\r\n",
+        );
+      });
+    },
+  );
+
+  Scenario(
     "A message a person deletes is erased after the window and does not come back",
     ({ Given, When, Then }) => {
       let w: World;

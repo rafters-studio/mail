@@ -106,8 +106,8 @@ const STATUS_ITEMS = new Map<string, (o: Opened) => number>([
 ]);
 
 /**
- * RFC 3501 2.3.1.2: a view as saved. A message is in `flags` under exactly one list, copied because
- * FETCH and STORE change a view's flags in place; the same flags in another order are another entry.
+ * RFC 3501 2.3.1.2: a view as saved. A message is in `flags` under exactly one list; the
+ * same flags in another order are another entry.
  */
 function savedView(account: string, box: Box): Omit<Extract<Phase, { name: "selected" }>, "name"> {
   const groups = new Map<string, { flags: string[]; uids: number[] }>();
@@ -414,13 +414,15 @@ export function startSession(
 
   /** RFC 3501 6.4: the commands of the selected state, over its view of the mailbox. */
   const selectedCommands = (account: string, box: Box): [string, Run][] => {
-    /** RFC 3501 6.4.3: remove the \Deleted messages `pick` names from the store and the view; their EXPUNGE numbers. */
+    /**
+     * RFC 3501 6.4.3: asks the store to remove the \Deleted messages `pick` names; those it removed
+     * leave the view, and their EXPUNGE numbers are given.
+     */
     const removeDeleted = async (pick: (h: Held) => boolean): Promise<number[]> => {
-      const doomed = box.messages
+      const marked = box.messages
         .filter((h) => hasFlag(h.flags, "\\Deleted") && pick(h))
         .map((h) => h.uid);
-      await store.expunge(account, box.name, doomed);
-      const gone = new Set(doomed);
+      const gone = new Set(await store.expunge(account, box.name, marked));
       const numbers = expunged(box.messages, gone);
       box.messages = box.messages.filter((h) => !gone.has(h.uid));
       return numbers;
@@ -449,10 +451,12 @@ export function startSession(
           gone++;
           continue;
         }
-        const marks = seen && !hasFlag(held.flags, "\\Seen");
-        if (marks) {
-          held.flags.push("\\Seen");
-          await store.setFlags(account, box.name, held.uid, [...held.flags]);
+        // Asked whatever the view says, since another client may have taken \Seen off since.
+        let marks = false;
+        if (seen) {
+          const now = await store.setFlags(account, box.name, held.uid, "add", ["\\Seen"]);
+          marks = now.join(" ") !== held.flags.join(" ");
+          held.flags = [...now];
         }
         const fetched = { held, message: load(octets) };
         const parts = items.map((i) => i.render(fetched));
@@ -476,6 +480,8 @@ export function startSession(
       if (box.readOnly) return reply(tag, "NO [READ-ONLY] mailbox is read-only");
       const sign = mode[1];
       const silent = mode[2] !== undefined;
+      const change = sign === "+" ? "add" : sign === "-" ? "remove" : "replace";
+      // What a .SILENT client knows the message holds: its own view with its own change.
       const next =
         sign === "+"
           ? (old: string[]): string[] => [...old, ...flags.filter((f) => !hasFlag(old, f))]
@@ -483,8 +489,9 @@ export function startSession(
             ? (old: string[]): string[] => old.filter((f) => !hasFlag(flags, f))
             : (): string[] => [...flags];
       for (const { seq, message: held } of chosen(set, box.messages, byUid)) {
-        held.flags = next(held.flags);
-        await store.setFlags(account, box.name, held.uid, [...held.flags]);
+        const now = await store.setFlags(account, box.name, held.uid, change, flags);
+        // Under .SILENT the view leaves out what another client changed, so the next sync tells it.
+        held.flags = silent ? next(held.flags) : [...now];
         if (!silent)
           send(`* ${seq} FETCH (${byUid ? `UID ${held.uid} ` : ""}${flagList(held)})\r\n`);
       }

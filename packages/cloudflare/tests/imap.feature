@@ -72,6 +72,24 @@ Feature: A mail app reads mail over IMAP
     When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works
     Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
 
+  @criterion-2
+  Scenario: A message a person un-deletes survives another app closing the mailbox
+    Given a person's INBOX open in two mail apps, and a message the person marked deleted in the first
+    When they take the mark off in the second, and the first closes the mailbox without having heard of it
+    Then a fresh SELECT shows the message, and it can still be read once the erase window has passed
+
+  @criterion-3
+  Scenario: A flag set in one mail app survives a change in another that has not heard of it
+    Given a person's INBOX open in two mail apps, with one message
+    When they flag it in the first, and in the second, which has not heard, open it and mark it answered
+    Then both apps, once told, show it flagged, read and answered
+
+  @criterion-4
+  Scenario: A message a person un-deletes stays un-deleted when the other app opens it
+    Given a person's INBOX open in two mail apps, with a message marked deleted in the first and un-deleted in the second
+    When the first, which has not heard, opens the message and then closes the mailbox
+    Then a fresh SELECT shows the message, and it is not marked deleted
+
   @criterion-24
   Scenario: A message a person deletes is erased after the window and does not come back
     Given a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change

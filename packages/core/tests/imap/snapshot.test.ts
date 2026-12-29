@@ -72,8 +72,8 @@ test("a flag the client was told comes from the snapshot, not the store", async 
   const saved = (
     await after(store, "S1 SELECT INBOX\r\n", "S2 STORE 2 +FLAGS (\\Seen)\r\n")
   ).snapshot();
-  await store.setFlags("acct-sean", "INBOX", 2, ["\\Flagged"]);
-  await store.setFlags("acct-sean", "INBOX", 3, ["\\Answered"]);
+  await store.setFlags("acct-sean", "INBOX", 2, "replace", ["\\Flagged"]);
+  await store.setFlags("acct-sean", "INBOX", 3, "replace", ["\\Answered"]);
   const resumed = createImapSession({ store, resume: saved });
   await resumed.changed();
   expect(binary(await resumed.receive(latin1("S3 NOOP\r\n")))).toBe(

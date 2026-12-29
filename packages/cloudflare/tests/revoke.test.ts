@@ -181,7 +181,7 @@ describe("telling", () => {
     await b.object.registerSubmission("submit-one");
     const ids = vi.spyOn(b.env.IMAP_SESSION, "idFromString");
 
-    await b.object.setFlags(1, []);
+    await b.object.setFlags(1, "replace", ["\\Seen"]);
     await b.state.settled();
 
     expect(b.told).toEqual(["imap-one"]);

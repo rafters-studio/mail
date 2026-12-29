@@ -315,7 +315,7 @@ export function world() {
       open: (name, session) => box.open(name, session),
       held: (uids) => box.held(uids),
       bytes: (uid) => box.bytes(uid),
-      setFlags: (uid, flags) => box.setFlags(uid, flags),
+      setFlags: (uid, change, flags) => box.setFlags(uid, change, flags),
       expunge: (uids) => box.expunge(uids),
       setRetention: (until) => box.setRetention(until),
       forget: (session) => box.forget(session),
