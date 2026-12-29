@@ -91,17 +91,17 @@ describe("the mailbox object", () => {
     ]);
   });
 
-  test("a message with no Message-ID, one over 998 octets, or no Date is always added", async () => {
+  test("a message with no Message-ID, one over 998 octets, or no real Date is always added", async () => {
     const b = box();
-    const long = `${"a".repeat(1000)}@x`;
-    b.deliver(idAt(T, 1), mail());
-    b.deliver(idAt(T + 1, 2), mail());
-    b.deliver(idAt(T + 2, 3), mail(long));
-    b.deliver(idAt(T + 3, 4), mail(long));
-    b.deliver(idAt(T + 4, 5), mail("undated@x", "hello", null));
-    b.deliver(idAt(T + 5, 6), mail("undated@x", "hello", null));
+    const each = [
+      mail(),
+      mail(`${"a".repeat(1000)}@x`),
+      mail("undated@x", "hello", null),
+      mail("impossible@x", "hello", "30 Feb 2026 17:00:00 +0000"),
+    ];
+    for (const [i, message] of [...each, ...each].entries()) b.deliver(idAt(T + i, i), message);
     await b.object.ping();
-    expect(await b.uids()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(await b.uids()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(b.rows("SELECT mid_hash FROM messages WHERE mid_hash IS NOT NULL")).toEqual([]);
     expect(b.rows("SELECT * FROM skipped")).toEqual([]);
   });
