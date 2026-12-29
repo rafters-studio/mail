@@ -83,8 +83,9 @@ async function until(ready: () => Promise<boolean>): Promise<void> {
 }
 
 /**
- * Waits for the runtime clock's next second. Submission stamps the Date it adds from that clock, to
- * the second, and takes no port for it, so two tries within one second would have the same bytes.
+ * Waits for the runtime clock's next second. createSubmission takes a port for the Date it adds, `now`,
+ * and submitObject does not pass its own clock on (#228), so the Date is the runtime's, to the second,
+ * and two tries within one second would have the same bytes.
  */
 async function nextSecond(): Promise<void> {
   const second = () => Math.floor(Date.now() / 1000);
@@ -212,6 +213,11 @@ describeFeature(
               "f NO requested messages no longer exist\r\n",
             );
             expect(await say(second, "g NOOP", "g OK")).toContain("EXPUNGE");
+            // The message that was not deleted is now number 1, and whole.
+            const kept = String(raws[2]);
+            expect(await say(second, "r FETCH 1 (BODY.PEEK[])", "r OK")).toBe(
+              `* 1 FETCH (BODY[] {${kept.length}}\r\n${kept})\r\nr OK FETCH completed\r\n`,
+            );
             for (const raw of raws.slice(0, 2)) await arrive(fixture(), sean.address, raw);
             await runAlarm(fixture(), sean.mailbox);
             const after = await outside(fixture());

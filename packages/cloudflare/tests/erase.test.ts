@@ -191,6 +191,47 @@ describe("a batch", () => {
   });
 });
 
+/** A second row for bytes the mailbox has seen, as receiving records it once the first row is gone. */
+const redeliver = (b: Box, id: string, blob: string) =>
+  b.db
+    .prepare("INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?)")
+    .run(id, blob, MAILBOX, "2026-03-02T17:00:00.000Z", "cloudflare");
+
+describe("work found by a pull", () => {
+  test.each(["no session", "a session"])(
+    "falls due during the alarm, and with %s a failed delete is retried in 30 s",
+    async (who) => {
+      const b = box();
+      b.deliver(idAt(T, 1), mail("held@x"));
+      await b.object.ping();
+      if (who === "a session") await b.object.register("reader");
+      b.deliver(idAt(T + 1, 2), mail("held@x", "other bytes"));
+      b.env.MAIL_BLOBS.delete = async () => {
+        throw new Error("R2 is out");
+      };
+      // The runtime has no alarm set while one is running.
+      b.state.alarm.at = null;
+      await b.object.alarm();
+      expect(b.state.alarm.at).toBe(T + 30_000);
+    },
+  );
+
+  test.each(["ping", "open"])("is armed by %s even when the pull then fails", async (call) => {
+    const b = box();
+    b.deliver(idAt(T, 1), mail("held@x"));
+    await b.object.ping();
+    const later = idAt(T + 2, 3);
+    b.deliver(idAt(T + 1, 2), mail("held@x", "other bytes"));
+    b.deliver(later, mail("later@x"));
+    b.state.mem.hook.refuse = (sql, values) =>
+      sql.startsWith("SELECT 1 FROM messages WHERE delivery") && values.includes(later);
+    b.state.alarm.at = null;
+    const pulled = call === "ping" ? b.object.ping() : b.object.open("INBOX", "reader");
+    await expect(pulled).rejects.toThrow("refused");
+    expect(b.state.alarm.at).toBe(T);
+  });
+});
+
 test("the delivery log says how many rows went", async () => {
   const b = box();
   b.deliver(idAt(T, 1), mail("one@x"));
@@ -211,11 +252,7 @@ describe("the sweep", () => {
     await b.object.alarm();
     // The same bytes again: receiving writes them under the same key and records a new row.
     b.blobs.set(`blob/${first}`, mail());
-    b.db
-      .prepare(
-        "INSERT INTO deliveries (id, blob, mailbox, received_at, via) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(idAt(DUE, 2), `blob/${first}`, MAILBOX, "2026-03-02T17:00:00.000Z", "cloudflare");
+    redeliver(b, idAt(DUE, 2), `blob/${first}`);
     await b.object.ping();
     expect(b.rows("SELECT uid FROM messages")).toHaveLength(1);
     expect(b.rows("SELECT reason FROM skipped")).toEqual([{ reason: "held-message-id" }]);
@@ -235,6 +272,29 @@ describe("the sweep", () => {
     expect(deliveries(b)).toBe(1);
     expect([...b.blobs.keys()]).toEqual([`blob/${idAt(T, 1)}`]);
     expect(await b.uids()).toEqual([1]);
+  });
+
+  test("a repeat whose object an erase has just taken is known by its key, and is swept", async () => {
+    const b = box();
+    const first = idAt(T, 1);
+    b.deliver(first, mail("one@x"));
+    await b.object.ping();
+    await b.object.expunge([1]);
+    clock.set(DUE);
+    await b.object.alarm();
+    // Its row lands, and the batch that was running has deleted the object it put.
+    redeliver(b, idAt(DUE, 2), `blob/${first}`);
+    await b.object.ping();
+    expect(b.rows("SELECT reason FROM skipped")).toEqual([{ reason: "held-message-id" }]);
+    await b.object.alarm();
+    expect(deliveries(b)).toBe(0);
+    // So the next delivery of the same bytes records a row of its own, and is swept too.
+    b.blobs.set(`blob/${first}`, mail("one@x"));
+    redeliver(b, idAt(DUE, 3), `blob/${first}`);
+    await b.object.ping();
+    await b.object.alarm();
+    expect([deliveries(b), b.blobs.size]).toEqual([0, 0]);
+    expect(b.rows("SELECT * FROM skipped")).toEqual([]);
   });
 
   test("a delivery that failed to read is not swept", async () => {

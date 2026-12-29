@@ -574,6 +574,13 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
      */
     async #take(row: z.output<typeof deliverySchema>): Promise<boolean> {
       const { sql } = this.#ctx.storage;
+      // A key already held is a repeat whatever R2 has: an erase may just have taken the object this
+      // row names, and a repeat is swept, where no-blob stays for good.
+      const [known] = sql.exec("SELECT 1 FROM messages WHERE blob = ?", row.blob);
+      if (known !== undefined) {
+        this.#skip(row.id, "held-message-id", null, row.blob);
+        return false;
+      }
       let bytes: Uint8Array | null;
       try {
         const object = await this.#env.MAIL_BLOBS.get(row.blob);
@@ -595,11 +602,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
           messageId === null
             ? null
             : await messageIdHash(this.#env.BLOB_SECRET, mailbox, messageId);
-        const [held] = sql.exec(
-          "SELECT 1 FROM messages WHERE mid_hash = ? OR blob = ?",
-          midHash,
-          row.blob,
-        );
+        const [held] = sql.exec("SELECT 1 FROM messages WHERE mid_hash = ?", midHash);
         if (held !== undefined) {
           this.#skip(row.id, "held-message-id", midHash, row.blob);
           return false;
@@ -740,11 +743,15 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const { storage } = this.#ctx;
       const { sql } = storage;
       sql.exec("INSERT OR IGNORE INTO sessions (name) VALUES (?)", session);
-      await this.#pull();
+      // A pull can skip a repeat and then fail, and the sweep still has to be armed.
+      try {
+        await this.#pull();
+      } finally {
+        await this.#arm();
+      }
       const chain = time() + MAILBOX_ALARM_MS;
       const set = await storage.getAlarm();
       if (set === null || set > chain) await storage.setAlarm(chain);
-      await this.#arm();
       const [sequence] = sql.exec("SELECT seq FROM sqlite_sequence WHERE name = 'messages'");
       return {
         uidValidity: Number(this.#meta("uid_validity")),
@@ -890,6 +897,11 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
         ),
       ];
       const kept = new Set(live.map((row) => String(row["blob"])));
+      // Work can fall due during the alarm's own pull, after it chose the next alarm. So before the
+      // first delete the retry is at most 30 s out, or a failure here could leave none.
+      const retry = now + ERASE_RETRY_MS;
+      const set = await this.#ctx.storage.getAlarm();
+      if (set === null || set > retry) await this.#ctx.storage.setAlarm(retry);
       await d1Deliveries(this.#env.MAIL_DB).erase(ids);
       await r2Blobs(this.#env.MAIL_BLOBS).erase(keys.filter((key) => !kept.has(key)));
       this.#ctx.storage.transactionSync(() => {
@@ -975,8 +987,11 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
 
     /** Form 01a19daa: receiving says a delivery was recorded; the mailbox pulls it. */
     async ping(): Promise<void> {
-      await this.#pull();
-      await this.#arm();
+      try {
+        await this.#pull();
+      } finally {
+        await this.#arm();
+      }
     }
 
     /**
