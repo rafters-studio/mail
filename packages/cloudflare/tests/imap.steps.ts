@@ -39,6 +39,25 @@ async function app(w: World, then: "logged-in" | "selected" | "idling"): Promise
   return c;
 }
 
+/** Time passes, and the mailbox's alarm runs if it has come due. */
+async function pass(w: World, ms: number): Promise<void> {
+  clock.advance(ms);
+  const { at } = w.mailboxState.alarm;
+  if (at !== null && at <= clock.now()) await w.mailbox().alarm();
+  await w.mailboxState.settled();
+}
+
+/** The mail app marks these messages deleted and expunges them. */
+async function expunge(w: World, c: Connection, set: string): Promise<void> {
+  await c.frame(`x STORE ${set} +FLAGS.SILENT (\\Deleted)\r\n`);
+  await c.frame("y EXPUNGE\r\n");
+  await w.mailboxState.settled();
+}
+
+/** How many delivery rows D1 still holds. */
+const deliveries = (w: World): number =>
+  Number(w.db.prepare("SELECT COUNT(*) AS n FROM deliveries").get()?.["n"]);
+
 /** The Message-IDs a mail app reads for every message it holds. */
 async function messageIds(c: Connection): Promise<string[]> {
   const reply = await say(c, "m FETCH 1:* (BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])\r\n");
@@ -303,6 +322,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       let c: Connection;
 
       Given("a client connected through the IMAP Worker that has not logged in", async () => {
+        clock.set(T);
         c = await world().connect();
         c.own.length = 0;
       });
@@ -319,8 +339,9 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(c.own.filter((entry) => entry === "send")).toHaveLength(1000);
         expect(c.server.closes).toEqual([]);
         // The alarm set at the greeting is what closes a connection that has not logged in.
-        expect(c.state.alarm.at).not.toBeNull();
+        expect(c.state.alarm.at).toBe(T + 60_000);
         await c.evict().alarm();
+        expect(c.server.text()).not.toContain("BYE");
         expect(c.server.closes).toEqual([1000]);
         expect(c.own.at(-1)).toBe("deleteAll");
       });
@@ -618,10 +639,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
           expect(closed).toBe("e OK CLOSE completed\r\n");
           const fresh = await app(w, "logged-in");
           expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
-          // An hour on, past the 35 minutes 10 seconds of the window.
-          clock.set(clock.now() + 3_600_000);
-          await w.mailbox().alarm();
-          await w.mailboxState.settled();
+          await pass(w, 36 * 60_000);
           expect(await say(fresh, "f FETCH 1 (BODY.PEEK[TEXT])\r\n")).toBe(
             "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\nf OK FETCH completed\r\n",
           );
@@ -705,4 +723,118 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       });
     },
   );
+
+  Scenario(
+    "A message a person deletes is erased after the window and does not come back",
+    ({ Given, When, Then }) => {
+      let w: World;
+      let first: Connection;
+      let second: Connection;
+
+      Given(
+        "a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change",
+        async () => {
+          clock.set(T);
+          w = world();
+          for (const n of [1, 3]) w.deliver(idAt(T + n, n), mail(`${n}@x`));
+          w.deliver(idAt(T + 2, 2), mail());
+          first = await app(w, "selected");
+          second = await app(w, "selected");
+        },
+      );
+
+      When(
+        "the person expunges two of them in their mail app, and the window passes on the mailbox's clock",
+        async () => {
+          await expunge(w, first, "1:2");
+          expect(w.blobs.size).toBe(3);
+          await pass(w, 36 * 60_000);
+        },
+      );
+
+      Then(
+        "their bytes and rows are gone, the second app's FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back",
+        async () => {
+          expect([w.blobs.size, deliveries(w)]).toEqual([1, 1]);
+          expect(await say(second, "f FETCH 1 (BODY.PEEK[])\r\n")).toBe(
+            "f NO requested messages no longer exist\r\n",
+          );
+          // One comes back by another road, in other bytes, and the one with no Message-ID in the same.
+          w.deliver(idAt(clock.now(), 11), mail("1@x", "again"));
+          const [same, again] = [`blob/${idAt(T + 2, 2)}`, idAt(clock.now(), 12)];
+          w.deliver(again, null);
+          w.blobs.set(same, mail());
+          w.db.prepare("UPDATE deliveries SET blob = ? WHERE id = ?").run(same, again);
+          await w.mailbox().ping();
+          await pass(w, 0);
+          expect([w.blobs.size, deliveries(w)]).toEqual([1, 1]);
+          await second.frame("g NOOP\r\n");
+          expect(await messageIds(second)).toEqual(["3@x"]);
+        },
+      );
+    },
+  );
+
+  Scenario(
+    "A retention rule keeps a deleted message's bytes until it ends",
+    ({ Given, When, Then }) => {
+      const DAY = 86_400_000;
+      let w: World;
+      let c: Connection;
+
+      Given("a mailbox with a retention rule that ends after the window", async () => {
+        clock.set(T);
+        w = world();
+        w.deliver(idAt(T, 1), mail("one@x"));
+        await w.mailbox().setRetention(T + DAY);
+        c = await app(w, "selected");
+      });
+
+      When(
+        "the person expunges a message, and the window passes on the mailbox's clock",
+        async () => {
+          await expunge(w, c, "1");
+          await pass(w, 36 * 60_000);
+        },
+      );
+
+      Then(
+        "a fresh SELECT does not show the message, its bytes are still stored, and they are erased when the rule ends",
+        async () => {
+          expect(await say(c, "d SELECT INBOX\r\n")).toContain("* 0 EXISTS\r\n");
+          expect([w.blobs.size, deliveries(w)]).toEqual([1, 1]);
+          await pass(w, DAY);
+          expect([w.blobs.size, deliveries(w)]).toEqual([0, 0]);
+        },
+      );
+    },
+  );
+
+  Scenario("A silent session is logged out, and an idling one is not", ({ Given, When, Then }) => {
+    let silent: Connection;
+    let idler: Connection;
+
+    Given("a mail app's session past LOGIN, and another mail app's session in IDLE", async () => {
+      clock.set(T);
+      const w = world();
+      silent = await app(w, "logged-in");
+      idler = await app(w, "idling");
+      clock.advance(60_000);
+      await silent.frame("n NOOP\r\n");
+      expect(idler.state.alarm.at).toBeNull();
+    });
+
+    When("30 minutes pass on the sessions' clock with no command from either", async () => {
+      clock.advance(30 * 60_000);
+      expect(silent.state.alarm.at).toBe(clock.now());
+      // One already due when IDLE began can still run.
+      for (const { object } of [silent, idler]) await object.alarm();
+    });
+
+    Then("the first is sent BYE and closed, and the idling session stays open", () => {
+      expect(silent.server.text()).toMatch(/\* BYE Autologout\r\n$/);
+      expect(silent.server.closes).toEqual([1000]);
+      expect(idler.server.closes).toEqual([]);
+    });
+  });
 });

@@ -85,9 +85,6 @@ export type ImapBindings = {
   SUBMIT_SESSION?: NamespaceOf<Pick<SubmitStub, "revoked">>;
   BRIDGE_SECRET: string;
   BLOB_SECRET: string;
-  // A shorter window, and the batch beside it, for a local run.
-  ERASE_WINDOW_MS?: string;
-  ERASE_BATCH?: string;
 };
 
 /** What the runtime calls on a session object. */
@@ -853,22 +850,13 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       await this.#arm();
     }
 
-    /** The window, or a shorter one a binding gives for a local run. */
-    #window(): number {
-      return z.coerce
-        .number()
-        .int()
-        .min(0)
-        .parse(this.#env.ERASE_WINDOW_MS ?? ERASE_WINDOW_MS);
-    }
-
     /** When the next erase is due, a rule pushing it out; null when nothing waits. */
     #eraseDue(): number | null {
       const [row] = this.#ctx.storage.sql.exec(
         `SELECT MIN(due) AS due FROM (
            SELECT expunged_at + ? AS due FROM messages WHERE expunged = 1 AND erased = 0
            UNION ALL SELECT skipped_at AS due FROM skipped WHERE blob IS NOT NULL)`,
-        this.#window(),
+        ERASE_WINDOW_MS,
       );
       const due = row?.["due"];
       if (typeof due !== "number") return null;
@@ -894,24 +882,19 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
       const { sql } = this.#ctx.storage;
       const now = time();
       if (Number(this.#meta("retain-until") ?? 0) > now) return false;
-      const limit = z.coerce
-        .number()
-        .int()
-        .min(1)
-        .parse(this.#env.ERASE_BATCH ?? ERASE_BATCH);
       const rows = [
         ...sql.exec(
           "SELECT uid, delivery, blob FROM messages WHERE expunged = 1 AND erased = 0 AND expunged_at + ? <= ? ORDER BY expunged_at LIMIT ?",
-          this.#window(),
+          ERASE_WINDOW_MS,
           now,
-          limit,
+          ERASE_BATCH,
         ),
       ];
       const skips = [
         ...sql.exec(
           "SELECT delivery, blob FROM skipped WHERE blob IS NOT NULL AND skipped_at <= ? LIMIT ?",
           now,
-          limit - rows.length,
+          ERASE_BATCH - rows.length,
         ),
       ];
       if (rows.length + skips.length === 0) return false;
@@ -941,7 +924,7 @@ export function imapObjects<C extends DurableObjectStateLike, E extends ImapBind
           JSON.stringify(skips.map((row) => String(row["delivery"]))),
         );
       });
-      return rows.length + skips.length === limit;
+      return rows.length + skips.length === ERASE_BATCH;
     }
 
     /** Form 01a19daa: a session that ended is not told again. */

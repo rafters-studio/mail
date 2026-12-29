@@ -46,7 +46,8 @@ describe("the mailbox object", () => {
     await b.object.ping();
     expect(await b.uids()).toEqual([1, 2]);
     await b.object.setFlags(2, "replace", ["\\Deleted"]);
-    await b.object.expunge([2]);
+    // Asked for both, it removes the one marked, and says so.
+    expect(await b.object.expunge([1, 2])).toEqual([2]);
     b.deliver(idAt(T + 2, 3), mail("three@x"));
     await b.object.ping();
     const opened = await b.object.open("INBOX", "reader");
@@ -405,29 +406,10 @@ describe("the session object", () => {
     expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
   });
 
-  test("the alarm closes a silent login without a word, logs out a silent session with BYE, and leaves one in IDLE", async () => {
-    clock.set(T);
-    const w = world();
-    const silent = await w.connect();
-    expect(silent.state.alarm.at).toBe(T + 60_000);
-    const loggedIn = await w.connect();
-    await loggedIn.frame(LOGIN);
-    expect(loggedIn.state.alarm.at).toBe(T + 1_800_000);
-    const idle = await w.connect();
-    await idle.frame(LOGIN);
-    await idle.frame("b SELECT INBOX\r\n");
-    await idle.frame("c IDLE\r\n");
-    expect(idle.state.alarm.at).toBeNull();
-    await new ImapSession(fakeState({ hex: "blank" }).ctx, w.env()).alarm();
-    for (const client of [silent, loggedIn, idle]) await client.object.alarm();
-    expect(silent.server.closes).toEqual([1000]);
-    expect(silent.server.text()).not.toContain("BYE");
-    expect(silent.own.at(-1)).toBe("deleteAll");
-    expect(loggedIn.server.text()).toMatch(/\* BYE Autologout\r\n$/);
-    expect(loggedIn.server.closes).toEqual([1000]);
-    expect(loggedIn.own.at(-1)).toBe("deleteAll");
-    expect(idle.server.closes).toEqual([]);
-    expect(idle.own).not.toContain("deleteAll");
+  test("an alarm on a session with nothing stored does nothing", async () => {
+    await expect(
+      new ImapSession(fakeState({ hex: "blank" }).ctx, world().env()).alarm(),
+    ).resolves.toBeUndefined();
   });
 
   test.each<[string, number | undefined, (s: Selected) => Promise<void>]>([
@@ -569,62 +551,5 @@ describe("the session object", () => {
     expect(client.response.status).toBe(101);
     await client.frame('a LOGIN sean@rafters.studio "wrong"\r\n', client.evict());
     expect(login).toHaveBeenLastCalledWith("sean@rafters.studio", "wrong", "198.51.100.44");
-  });
-});
-
-/** A mail app with three messages selected, all marked deleted. */
-async function allMarked() {
-  const w = world();
-  for (let i = 0; i < 3; i++) w.deliver(idAt(T + i, i), mail(`${i}@x`));
-  const c = await w.connect();
-  await c.frame(LOGIN);
-  await c.frame("b SELECT INBOX\r\n");
-  await c.frame("c STORE 1:3 +FLAGS.SILENT (\\Deleted)\r\n");
-  await w.mailboxState.settled();
-  /** One command, what answered it, and the tells it started waited for. */
-  const say = async (command: string): Promise<string> => {
-    const from = c.server.text().length;
-    await c.frame(`${command}\r\n`);
-    const reply = c.server.text().slice(from);
-    await w.mailboxState.settled();
-    return reply;
-  };
-  return { w, say };
-}
-
-describe("what the mailbox holds when it removes decides", () => {
-  test.each([
-    ["EXPUNGE", "EXPUNGE"],
-    ["UID EXPUNGE 1:3", "UID EXPUNGE"],
-  ])(
-    "a mark taken off after the sync of %s keeps the message, with no EXPUNGE line for it",
-    async (command, completed) => {
-      const { w, say } = await allMarked();
-      // The session has synced and picked its UIDs; the mark goes before they reach the mailbox.
-      w.swap.mailbox.expunge = async (uids) => {
-        await w.mailbox().setFlags(2, "replace", []);
-        return w.mailbox().expunge(uids);
-      };
-      expect(await say(`e ${command}`)).toBe(
-        `* 1 EXPUNGE\r\n* 2 EXPUNGE\r\ne OK ${completed} completed\r\n`,
-      );
-      expect(await say("f NOOP")).toBe("* 1 FETCH (FLAGS ())\r\nf OK NOOP completed\r\n");
-    },
-  );
-
-  test("a message another app expunged first is reported at the next sync", async () => {
-    const { w, say } = await allMarked();
-    w.swap.mailbox.expunge = async (uids) => {
-      await w.mailbox().expunge([2]);
-      return w.mailbox().expunge(uids);
-    };
-    expect(await say("e EXPUNGE")).toBe("* 1 EXPUNGE\r\n* 2 EXPUNGE\r\ne OK EXPUNGE completed\r\n");
-    expect(await say("f NOOP")).toBe("* 1 EXPUNGE\r\nf OK NOOP completed\r\n");
-  });
-
-  test("CLOSE removes what is still marked, and says only that it completed", async () => {
-    const { say } = await allMarked();
-    expect(await say("e CLOSE")).toBe("e OK CLOSE completed\r\n");
-    expect(await say("f SELECT INBOX")).toContain("* 0 EXISTS\r\n");
   });
 });
