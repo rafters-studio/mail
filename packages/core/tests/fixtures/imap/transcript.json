@@ -307,7 +307,7 @@
   },
   {
     "client": "A71 FETCH 4 (BODY.PEEK[TEXT])\r\n",
-    "server": "A71 OK FETCH completed\r\n"
+    "server": "A71 NO requested messages no longer exist\r\n"
   },
   {
     "client": "A72 NOOP\r\n",

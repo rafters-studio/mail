@@ -54,9 +54,15 @@ export type DeliveryRow = {
   receivedAt: Date;
   via: string;
 };
-export type Blobs = { put: (key: string, bytes: Uint8Array) => Promise<void> };
+export type Blobs = {
+  put: (key: string, bytes: Uint8Array) => Promise<void>;
+  erase: (keys: string[]) => Promise<void>; // a key already gone is no error
+};
 // record ignores a second row for the same (blob, mailbox).
-export type Deliveries = { record: (row: DeliveryRow) => Promise<void> };
+export type Deliveries = {
+  record: (row: DeliveryRow) => Promise<void>;
+  erase: (ids: string[]) => Promise<number>; // how many rows went
+};
 export type Receiver = (input: unknown) => Promise<Verdict>;
 
 /**
@@ -67,8 +73,8 @@ export type Receiver = (input: unknown) => Promise<Verdict>;
  */
 export function createReceiver(ports: {
   directory: Directory;
-  blobs: Blobs;
-  deliveries: Deliveries;
+  blobs: Pick<Blobs, "put">;
+  deliveries: Pick<Deliveries, "record">;
   blobKey: BlobKey;
   random?: Random;
 }): Receiver {

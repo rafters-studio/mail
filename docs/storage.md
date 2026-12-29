@@ -26,6 +26,27 @@ Text that must be erasable is not written to SQLite, because deleting a row does
 
 `submissions`, `sends` and `send_events` still hold subjects, visible Message-IDs and recipients. A retry answers from them, so they need their own decision.
 
+## Deleting
+
+Deleting means unreadable after a stated window. It does not mean every trace is gone at once.
+
+With no retention rule, a message's bytes and delivery row are erased 35 minutes 10 seconds after EXPUNGE: 30 minutes for a silent session not in IDLE to be logged out, and 300 seconds and 10 seconds for a tell that was lost to come again and be answered. A session in IDLE is told at once and is never logged out for being silent. Until the erase another session may still ask for the message. After it a FETCH of the message alone answers NO, and a session that only ever sends FETCH is refused the same way, however long it stays.
+
+With a retention rule, set with `setRetention(until)` on the mailbox object, the bytes stay until the rule ends, and a session that has not been told can still read them. A new session does not see the message. Nothing in this package sets a rule yet. Whatever first does must let the person see that the rule exists.
+
+What stays, on Cloudflare:
+
+| Where                                    | What                                                                        | For how long                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The mailbox object's SQLite              | A tombstone: UID, blob key, keyed hash of the Message-ID, flags, size, date | As long as the mailbox. A delivery matching it is dropped, so deleted mail does not come back. |
+| D1, through Time Travel                  | The deleted `deliveries` row: blob key, mailbox, date, how it came          | 30 days on a paid plan, 7 on the free plan, with no documented way to turn it off              |
+| Durable Objects, through recovery        | Earlier states of the mailbox's SQLite                                      | 30 days                                                                                        |
+| D1 `submissions`, `sends`, `send_events` | Subject, visible Message-ID, recipients of what was sent                    | Until the send log has its own rule. Deleting these makes a retry send again.                  |
+
+The D1 and Durable Object periods are Cloudflare's documented figures and have not been measured here. Nor has R2 after a delete, how late a production alarm runs, or what real mail apps do at the logout, in IDLE or on the NO.
+
+Sent has no way to delete yet: LIST shows only INBOX.
+
 ## Rotating the secret
 
 Rotation is not supported. A new secret gives every message a new key and a new Message-ID hash, so a redelivery no longer matches what is held, and a retry no longer matches its hold key and can send again. Do not change `BLOB_SECRET` on a deployment holding mail.

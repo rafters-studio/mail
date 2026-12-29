@@ -380,21 +380,29 @@ describe("the session object", () => {
     expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
   });
 
-  test("the alarm closes a session that has not logged in, and leaves any other", async () => {
+  test("the alarm closes a silent login without a word, logs out a silent session with BYE, and leaves one in IDLE", async () => {
+    clock.set(T);
     const w = world();
     const silent = await w.connect();
-    expect(silent.state.alarm.at).not.toBeNull();
+    expect(silent.state.alarm.at).toBe(T + 60_000);
     const loggedIn = await w.connect();
     await loggedIn.frame(LOGIN);
-    // Logging in deletes the alarm; one already due must still find the session logged in.
-    expect(loggedIn.state.alarm.at).toBeNull();
+    expect(loggedIn.state.alarm.at).toBe(T + 1_800_000);
+    const idle = await w.connect();
+    await idle.frame(LOGIN);
+    await idle.frame("b SELECT INBOX\r\n");
+    await idle.frame("c IDLE\r\n");
+    expect(idle.state.alarm.at).toBeNull();
     await new ImapSession(fakeState({ hex: "blank" }).ctx, w.env()).alarm();
-    await loggedIn.object.alarm();
-    await silent.object.alarm();
+    for (const client of [silent, loggedIn, idle]) await client.object.alarm();
     expect(silent.server.closes).toEqual([1000]);
+    expect(silent.server.text()).not.toContain("BYE");
     expect(silent.own.at(-1)).toBe("deleteAll");
-    expect(loggedIn.server.closes).toEqual([]);
-    expect(loggedIn.own).not.toContain("deleteAll");
+    expect(loggedIn.server.text()).toMatch(/\* BYE Autologout\r\n$/);
+    expect(loggedIn.server.closes).toEqual([1000]);
+    expect(loggedIn.own.at(-1)).toBe("deleteAll");
+    expect(idle.server.closes).toEqual([]);
+    expect(idle.own).not.toContain("deleteAll");
   });
 
   test.each<[string, number | undefined, (s: Selected) => Promise<void>]>([

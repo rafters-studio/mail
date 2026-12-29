@@ -31,6 +31,7 @@
     "test:watch": "vp test watch --config vitest.config.ts",
     "test:coverage": "vp test run --config vitest.config.ts --coverage",
     "test:workerd": "vp test run --config vitest.workerd.config.ts",
+    "test:kill": "python3 -I tests/workerd/kill.py",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist coverage"
   },

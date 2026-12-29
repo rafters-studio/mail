@@ -440,10 +440,15 @@ export function startSession(
       // The implicit FLAGS goes before the first body item, so before any literal (and after a
       // UID asked first); it is only added when a body item without PEEK was asked.
       const flagsAt = items.findIndex((i) => i.body);
-      for (const { seq, message: held } of chosen(set, box.messages, byUid)) {
+      const picked = chosen(set, box.messages, byUid);
+      let gone = 0;
+      for (const { seq, message: held } of picked) {
         const octets = body ? await store.bytes(account, box.name, held.uid) : EMPTY;
         // RFC 2180 4.1: a message another session expunged, not yet reported here, is left out.
-        if (octets === null) continue;
+        if (octets === null) {
+          gone++;
+          continue;
+        }
         const marks = seen && !hasFlag(held.flags, "\\Seen");
         if (marks) {
           held.flags.push("\\Seen");
@@ -454,6 +459,9 @@ export function startSession(
         if (marks && !flagsAsked) parts.splice(flagsAt, 0, [flagList(held)]);
         send(`* ${seq} FETCH (`, ...parts.flatMap((p, i) => (i === 0 ? p : [" ", ...p])), ")\r\n");
       }
+      // RFC 2180 4.1: a tagged NO tells the client to send NOOP, where it hears the EXPUNGE.
+      if (gone > 0 && gone === picked.length)
+        return reply(tag, "NO requested messages no longer exist");
       reply(tag, `OK ${byUid ? "UID " : ""}FETCH completed`);
     };
 
