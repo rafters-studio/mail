@@ -1,6 +1,7 @@
-// The session goldens (form 01a19de8, Tests): "Exact client and server bytes for each row of each
-// table above and the outcome table, whole and one byte at a time, with fixed `random` and `now`."
-// Written by hand from the form's tables, never captured from the session.
+// The session goldens (form 01a19de8, Tests): exact client and server bytes, with fixed `random` and
+// `now`. TRANSCRIPT is sent whole and one byte at a time; each of GOLDENS is sent a command at a
+// time, resumed between, and pipelined. Written by hand from the form's tables, never captured from
+// the session.
 
 /** One turn: what the client sends, what the server answers, and whether a resume may follow it. */
 export type Turn = { client: string; server: string; inside?: true };

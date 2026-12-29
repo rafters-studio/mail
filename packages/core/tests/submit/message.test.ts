@@ -12,7 +12,7 @@ import {
   originators,
 } from "../../src/submit/message.ts";
 import { now } from "../env.ts";
-import { latin1 } from "./harness.ts";
+import { latin1 } from "../imap/record.ts";
 
 const FROM = "From: sean@rafters.studio\r\n";
 const DATE = "Date: Mon, 2 Mar 2026 10:00:00 -0700\r\n";

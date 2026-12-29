@@ -1,5 +1,4 @@
 # Generated from legion requirement NFR-MAIL-004, revision 2026-11-07T04:46:19.793237+00:00.
-# Do not edit: regenerate with scripts/features.mjs.
 
 Feature: Tests control time and never measure it
 

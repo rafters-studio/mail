@@ -1,5 +1,4 @@
 # Generated from legion requirement NFR-MAIL-003, revision 2026-11-07T04:46:20.004316+00:00.
-# Do not edit: regenerate with scripts/features.mjs.
 
 Feature: The code teaches how email works
 
