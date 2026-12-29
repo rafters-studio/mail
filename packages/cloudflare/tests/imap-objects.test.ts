@@ -249,8 +249,7 @@ describe("the mailbox object", () => {
     await broken.alarm();
     expect(b.state.alarm.at).not.toBeNull();
     expect(vi.mocked(console.error).mock.calls).toContainEqual([
-      "imap mailbox: pull failed",
-      expect.any(Error),
+      "imap mailbox: pull failed: Error",
     ]);
   });
 
@@ -481,8 +480,7 @@ describe("the session object", () => {
     w.swap.mailbox = { forget: () => Promise.reject(new Error("no answer")) };
     await client.object.webSocketClose(client.server.socket);
     expect(vi.mocked(console.error).mock.calls).toContainEqual([
-      "imap session: forget failed",
-      expect.any(Error),
+      "imap session: forget failed: Error",
     ]);
     expect(client.own.at(-1)).toBe("deleteAll");
   });

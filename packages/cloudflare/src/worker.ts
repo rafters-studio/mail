@@ -6,6 +6,7 @@ import { createReceiver } from "@rafters/mail/receive";
 import { type D1Like, d1Deliveries, d1Directory } from "./d1.ts";
 import type { MailboxStub, NamespaceOf } from "./imap-objects.ts";
 import { blobKey } from "./keys.ts";
+import { errorName } from "./octets.ts";
 import { type R2Like, r2Blobs } from "./r2.ts";
 
 /** The parts of Cloudflare's ForwardableEmailMessage the Worker uses; headers is never read. */
@@ -60,7 +61,7 @@ export function emailWorker(): {
         try {
           await mailboxes.get(mailboxes.idFromName(mailbox)).ping();
         } catch (error) {
-          console.error(`imap ping failed for mailbox ${mailbox}`, error);
+          console.error(`imap ping failed for mailbox ${mailbox}: ${errorName(error)}`);
         }
       }
     },

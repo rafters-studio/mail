@@ -448,7 +448,12 @@ describe("the notice", () => {
     });
     expect(reply).toBe("250 Ok\r\n");
     expect(error).toHaveBeenCalledTimes(2);
-    expect(String(error.mock.lastCall?.[0])).toContain("the mailbox is down");
+    expect(error.mock.lastCall).toEqual(["submit: no notice: Error"]);
+
+    await outcomeOf(failing, async () => {
+      throw "the mailbox is down";
+    });
+    expect(error.mock.lastCall).toEqual(["submit: no notice: unknown"]);
     error.mockRestore();
   });
 

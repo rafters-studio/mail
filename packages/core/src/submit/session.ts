@@ -282,7 +282,7 @@ export function startSession(env: {
       });
       await ports.notify(input.mailbox, notice, input.from);
     } catch (error) {
-      console.error(`submit: no notice for ${input.holdKey}: ${String(error)}`);
+      console.error(`submit: no notice: ${error instanceof Error ? error.name : "unknown"}`);
     }
   };
 
