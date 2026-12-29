@@ -1,0 +1,40 @@
+{
+  "name": "@rafters/mail-auth-oauth",
+  "version": "0.0.0",
+  "description": "The place OAuth login for @rafters/mail will plug in: a stub that refuses every login",
+  "homepage": "https://github.com/rafters-studio/mail/tree/main/packages/auth-oauth#readme",
+  "bugs": {
+    "url": "https://github.com/rafters-studio/mail/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rafters-studio/mail.git",
+    "directory": "packages/auth-oauth"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vp test run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist coverage"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
