@@ -2,7 +2,7 @@
 // client and server bytes, one golden per row of the session table, each driven through
 // `streamConnection` over in-memory streams, whole and one byte at a time".
 import { once } from "node:events";
-import { connect, createServer, type Server } from "node:net";
+import { connect } from "node:net";
 import { Duplex } from "node:stream";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -100,53 +100,18 @@ export function scriptedConnection(steps: Step[], bytewise = false) {
 }
 
 /** A real socket to a local port, as a Connection. */
-export async function dial(port: number, timeoutMs?: number): Promise<Connection> {
+export async function dial(port: number): Promise<Connection> {
   const socket = connect(port, "127.0.0.1");
   socket.on("error", () => undefined);
   await once(socket, "connect");
   const { readable, writable } = Duplex.toWeb(socket);
-  return streamConnection(
-    {
-      readable,
-      writable,
-      close: async () => {
-        socket.destroy();
-      },
+  return streamConnection({
+    readable,
+    writable,
+    close: async () => {
+      socket.destroy();
     },
-    timeoutMs === undefined ? {} : { timeoutMs },
-  );
-}
-
-/** A node:net server answering every command well, destroying its socket as the message arrives. */
-export async function losingServer(
-  when: "during" | "after",
-): Promise<{ port: number; server: Server }> {
-  const server = createServer((socket) => {
-    socket.on("error", () => undefined);
-    let inMessage = false;
-    let held = "";
-    socket.write("220 mx\r\n");
-    socket.on("data", (chunk) => {
-      held += chunk.toString("latin1");
-      if (inMessage) {
-        if (when === "during" || held.endsWith("\r\n.\r\n")) socket.destroy();
-        return;
-      }
-      const verb = held.slice(0, 4);
-      held = "";
-      if (verb === "EHLO") socket.write("250-mx\r\n250 AUTH PLAIN\r\n");
-      else if (verb === "AUTH") socket.write("235 ok\r\n");
-      else if (verb === "DATA") {
-        inMessage = true;
-        socket.write("354 go\r\n");
-      } else socket.write("250 ok\r\n");
-    });
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("no port");
-  return { port: address.port, server };
 }
 
 /** One row of a fake send log, keyed by recipient. */

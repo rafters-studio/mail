@@ -19,7 +19,9 @@ import goldens from "./receive.json" with { type: "json" };
 export const plain = new Uint8Array(
   readFileSync(new URL("write/plain.expected.eml", import.meta.url)),
 );
-const intl = new Uint8Array(readFileSync(new URL("write/intl.expected.eml", import.meta.url)));
+export const intl = new Uint8Array(
+  readFileSync(new URL("write/intl.expected.eml", import.meta.url)),
+);
 const resent = new Uint8Array([
   ...new TextEncoder().encode(
     "Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom=example.com\r\n",
