@@ -1,4 +1,4 @@
-// A test fixture on local workerd: the real objects, with what a test needs to name and count them.
+// A test fixture on local workerd: the real objects, with what a test needs to name, mark and count them.
 import { EmailMessage } from "cloudflare:email";
 import { DurableObject, env } from "cloudflare:workers";
 import { imapObjects, imapWorker, submitObject } from "../../../src/index.ts";
@@ -28,10 +28,19 @@ const count = (key) =>
 /** A constructor run, so the test can name each session object and evict it. */
 const constructed = (kind, ctx) =>
   ctx.blockConcurrencyWhile(() => count(`${kind}:${ctx.id.toString()}`));
+
 export class ImapSession extends objects.ImapSession {
+  #id;
   constructor(ctx, e) {
     super(ctx, e);
+    this.#id = ctx.id.toString();
     constructed("imap", ctx);
+  }
+  /** A session marked silent counts the revoke that reached it and never answers. */
+  async revoked() {
+    if ((await env.FIXTURE_LOGINS.get(`silent:${this.#id}`)) === null) return super.revoked();
+    await count(`told:${this.#id}`);
+    return new Promise(() => {});
   }
 }
 export class SubmitSession extends Submit {
@@ -119,6 +128,10 @@ export default {
     }
     if (url.pathname === "/fixture/revoke")
       return Response.json(await mailbox(q.get("mailbox")).revoke());
+    if (url.pathname === "/fixture/silence") {
+      await env.FIXTURE_LOGINS.put(`silent:${q.get("id")}`, "1");
+      return Response.json(true);
+    }
     if (url.pathname === "/fixture/evict") {
       const namespace = q.get("kind") === "submit" ? env.SUBMIT_SESSION : env.IMAP_SESSION;
       await evict(namespace.get(namespace.idFromString(q.get("id"))));

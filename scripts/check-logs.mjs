@@ -44,10 +44,10 @@ const CALLS = {
   ],
 };
 
-/** A pattern for one listed call, however the formatter has broken its line. */
+/** A pattern for one listed call, however the formatter has broken its line, and not one in a comment. */
 function call(argument) {
   const literal = argument.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`console\\.error\\(\\s*${literal}\\s*,?\\s*\\)`);
+  return new RegExp(`(?<!/[/*][^\\n]*)console\\.error\\(\\s*${literal}\\s*,?\\s*\\)`);
 }
 
 const sources = readdirSync(join(ROOT, "packages"), { withFileTypes: true })

@@ -3,8 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { readState } from "../src/imap-objects.ts";
 import { clock } from "./clock.ts";
-import { expire } from "./deadline.ts";
-import { box, gate, held, UpgradeResponse, USER, world } from "./imap-world.ts";
+import { box, gate, UpgradeResponse, USER, world } from "./imap-world.ts";
 import { submitWorld } from "./submit-world.ts";
 
 const LOGIN = 'a LOGIN sean@rafters.studio "correct horse"\r\n';
@@ -58,32 +57,6 @@ describe("revoke", () => {
       ["imap mailbox: revoking submit-one failed: Error"],
     );
     expect(names(b.rows("SELECT name FROM submit_sessions"))).toEqual(["submit-one"]);
-  });
-
-  it("counts a session that does not answer as failed, and tells it again the next time", async () => {
-    const reached: string[] = [];
-    const b = box(
-      async () => true,
-      (name) => {
-        reached.push(name);
-        return name === "silent" ? new Promise(() => {}) : Promise.resolve(1);
-      },
-      true,
-      held.ImapMailbox,
-    );
-    await b.object.register("silent");
-    await b.object.register("answering");
-    /** One revoke, with the bound of what has not answered fired. */
-    const revoke = async () => {
-      const result = b.object.revoke();
-      await new Promise((resolve) => setImmediate(resolve));
-      expire("tell");
-      return result;
-    };
-
-    expect(await revoke()).toEqual({ told: 2, closed: 1, failed: 1 });
-    await revoke();
-    expect(reached.filter((name) => name === "silent")).toHaveLength(2);
   });
 
   it("reaches no connection that has not logged in, and no session it has already closed", async () => {

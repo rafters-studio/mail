@@ -14,7 +14,7 @@ const hex = (bytes: number) =>
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
-/** The fixture's counts: constructor runs by session object, messages handed over. */
+/** The fixture's counts: constructor runs by session object, revokes that reached a silent one, messages handed over. */
 async function counts(worker: Fixture): Promise<Record<string, number>> {
   const value = await route(worker, "/fixture/stats");
   if (typeof value !== "object" || value === null) throw new Error("counts are not an object");
@@ -210,5 +210,45 @@ describeFeature(feature, ({ BeforeAllScenarios, AfterAllScenarios, Scenario }) =
         await c.closed;
       }
     });
+  });
+
+  Scenario("A session that does not answer a revoke is told again", ({ Given, When, Then }) => {
+    let mailbox: string;
+    let silent: Made;
+    let clients: Client[];
+    let first: unknown;
+
+    Given(
+      "a mailbox with one registered session that never answers and one that answers",
+      async () => {
+        const worker = fixture();
+        const login = await account(worker);
+        mailbox = login.mailbox;
+        const quiet = await evicted(worker, () => imap(worker, login, "none"));
+        const answering = await evicted(worker, () => imap(worker, login, "none"));
+        const [made] = quiet.made;
+        if (made === undefined) throw new Error("no session object was made");
+        silent = made;
+        await route(worker, `/fixture/silence?id=${silent.id}`);
+        clients = [quiet.opened, answering.opened];
+      },
+    );
+
+    When("whoever runs mail revokes the mailbox, and later revokes it again", async () => {
+      first = await route(fixture(), `/fixture/revoke?mailbox=${mailbox}`);
+      await route(fixture(), `/fixture/revoke?mailbox=${mailbox}`);
+    });
+
+    Then(
+      "the first revoke counts the silent session as failed, and the second tells it again",
+      async () => {
+        expect(first).toEqual({ told: 2, closed: 1, failed: 1 });
+        expect((await counts(fixture()))[`told:${silent.id}`]).toBe(2);
+        for (const c of clients) {
+          c.ws.close();
+          await c.closed;
+        }
+      },
+    );
   });
 });

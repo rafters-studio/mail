@@ -17,3 +17,9 @@ Feature: Whoever runs mail revokes a mailbox
     Given a mailbox with an idling IMAP session and a logged-in unselected one
     When new mail arrives
     Then the idling session is told, and neither session is closed
+
+  @criterion-5
+  Scenario: A session that does not answer a revoke is told again
+    Given a mailbox with one registered session that never answers and one that answers
+    When whoever runs mail revokes the mailbox, and later revokes it again
+    Then the first revoke counts the silent session as failed, and the second tells it again
