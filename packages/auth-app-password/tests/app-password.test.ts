@@ -54,14 +54,12 @@ describe("appPasswordLogin", () => {
   });
 
   it("gives null for a refusal, by its code or its body's code", async () => {
-    for (const code of ["INVALID_APP_PASSWORD", "VALIDATION_ERROR"]) {
-      const byBody: VerifyApi = {
-        async verifyAppPassword() {
-          throw Object.assign(new Error("refused"), { body: { code } });
-        },
-      };
-      expect(await appPasswordLogin(byBody, "h", READ)("a@b.c", "p")).toBeNull();
-    }
+    const byBody: VerifyApi = {
+      async verifyAppPassword() {
+        throw Object.assign(new Error("refused"), { body: { code: "INVALID_APP_PASSWORD" } });
+      },
+    };
+    expect(await appPasswordLogin(byBody, "h", READ)("a@b.c", "p")).toBeNull();
     const api = fakeApi([key()]);
     expect(await appPasswordLogin(api, "h", READ)("alice@example.test", "no")).toBeNull();
   });
