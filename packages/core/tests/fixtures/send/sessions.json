@@ -29,7 +29,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "250 queued\r\n",
@@ -84,7 +84,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "251 forwarded\r\n",
@@ -139,7 +139,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "200 taken\r\n",
@@ -381,7 +381,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "250 queued\r\n",
@@ -662,7 +662,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": null
@@ -711,7 +711,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "451 try later\r\n",
@@ -770,7 +770,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "554 refused\r\n",
@@ -829,7 +829,7 @@
       },
       {
         "server": "354 go\r\n",
-        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n.\r\n"
+        "client": "Subject: x\r\n\r\n..lead\r\nbody\r\n..\r\n.\r\n"
       },
       {
         "server": "354 odd\r\n",

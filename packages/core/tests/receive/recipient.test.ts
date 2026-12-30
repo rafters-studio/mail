@@ -6,7 +6,7 @@ describe("recipient", () => {
     ["sean@rafters.studio", { local: "sean", tag: null, domain: "rafters.studio" }],
     ["S.e.a.n@Rafters.Studio", { local: "sean", tag: null, domain: "rafters.studio" }],
     [
-      "se.an+receipts.2026@rafters.studio",
+      "Se.An+Receipts.2026@rafters.studio",
       { local: "sean", tag: "receipts.2026", domain: "rafters.studio" },
     ],
     ["sean+@rafters.studio", { local: "sean", tag: null, domain: "rafters.studio" }],

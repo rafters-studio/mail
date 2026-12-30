@@ -120,6 +120,9 @@ describe("a later bounce", () => {
     clock.advance(1000);
     await hear(bound(w), BOUNCE);
     expect(await w.uids(MAILBOX)).toBe(1);
+    // Another event about the same person is no repeat.
+    await hear(bound(w), { ...BOUNCE, eventId: "e2" });
+    expect(await w.uids(MAILBOX)).toBe(2);
   });
 
   test("each recipient of one event is told of", async () => {

@@ -67,16 +67,19 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       client = await w.loggedIn();
     });
 
-    When("they send a message and one recipient is refused", async () => {
-      expect(await send(client, ["a@x.example", "refused@x.example"])).toBe(OK);
+    When("they send two messages and one recipient is refused each time", async () => {
+      const to = ["a@x.example", "refused@x.example"];
+      expect(await send(client, to)).toBe(OK);
+      expect(await send(client, to, `${HEAD}another\r\n`)).toBe(OK);
     });
 
-    Then("a notice naming that recipient arrives in their mailbox", async () => {
-      expect(await w.uids(MAILBOX)).toBe(1);
-      const [notice] = notices(w);
-      expect(notice).toContain("Subject: Not delivered: Hi");
-      expect(notice).toContain("refused@x.example");
-      expect(notice).not.toContain("a@x.example");
+    Then("a notice of each, naming that recipient, arrives in their mailbox", async () => {
+      expect(await w.uids(MAILBOX)).toBe(2);
+      for (const notice of notices(w)) {
+        expect(notice).toContain("Subject: Not delivered: Hi");
+        expect(notice).toContain("refused@x.example");
+        expect(notice).not.toContain("a@x.example");
+      }
     });
   });
 
@@ -111,6 +114,8 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       expect(await w.uids(`${MAILBOX}/Sent`)).toBe(2);
       expect([...w.blobs.values()].map(binary).filter((m) => m.includes(MESSAGE))).toHaveLength(1);
       expect(w.handed).toHaveLength(2);
+      // The stopped object's copy was never there to read, so nothing told Sent of it.
+      expect(w.pings).toEqual([`name:${MAILBOX}/Sent`, `name:${MAILBOX}/Sent`]);
     });
   });
 
@@ -164,6 +169,7 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       w = submitWorld();
       client = await w.connect(true);
       expect(client.response.status).toBe(101);
+      expect(client.text()).toBe("220 smtp.example ESMTP\r\n");
       const auth = `AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`;
       // The first try finds the login service down, which lets nobody in.
       login.mockRejectedValueOnce(new Error("the login service is down"));

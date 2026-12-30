@@ -64,6 +64,10 @@ describe("asSent", () => {
     ["resent", "Resent-Bcc: hidden@example.org\r\n"],
   ])("a blind field %s goes whole, and every other byte stays", (_name, field) => {
     expect(sent(`${before}${field}${after}`).text).toBe(`${before}${after}`);
+    expect(sent(`${field}${before}${after}`).text).toBe(`${before}${after}`);
+    // A missing Date and Message-ID are written above what is left, and all of that goes.
+    const added = "Date: Mon, 2 Mar 2026 17:00:00 +0000\r\nMessage-ID: <abc@rafters.studio>\r\n";
+    expect(sent(`${FROM}${field}\r\nBody\r\n`).text).toBe(`${added}${FROM}\r\nBody\r\n`);
   });
 
   test("a blind field ending a message that is all header goes too", () => {

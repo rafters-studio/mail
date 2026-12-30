@@ -21,7 +21,7 @@ import {
 export type Step = { server: string | null; client?: string };
 
 export const FROM = "sean@rafters.studio";
-export const MESSAGE = "Subject: x\r\n\r\n.lead\r\nbody\r\n";
+export const MESSAGE = "Subject: x\r\n\r\n.lead\r\nbody\r\n.\r\n";
 export const SETTINGS = { ehlo: "client.example", login: { user: "user", password: "password" } };
 
 const goldensSchema = z.array(

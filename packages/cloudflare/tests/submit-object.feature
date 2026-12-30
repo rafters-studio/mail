@@ -3,8 +3,8 @@ Feature: A person sends mail from a mail app
   @criterion-9
   Scenario: A failure after the reply reaches the person as mail
     Given a person logged in to the submission session
-    When they send a message and one recipient is refused
-    Then a notice naming that recipient arrives in their mailbox
+    When they send two messages and one recipient is refused each time
+    Then a notice of each, naming that recipient, arrives in their mailbox
 
   @criterion-10
   Scenario: Mail keeps what a person sent
