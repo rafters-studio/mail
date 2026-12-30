@@ -241,13 +241,20 @@ describeFeature(feature, ({ Scenario }) => {
       });
 
       When(
-        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and an attachment with a long non-ASCII filename, and then writes it again",
+        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and two attachments, one with a long non-ASCII filename, and then writes it again",
         async () => {
           const compose = mail.compose({
             from: { name: "José Núñez", addr: { local: "jose", domain: "example.es" } },
             to: [mary],
             subject,
-            attachments: [{ filename, type: "application/pdf", content: new Uint8Array(3000) }],
+            attachments: [
+              { filename, type: "application/pdf", content: new Uint8Array(3000) },
+              {
+                filename: "data.bin",
+                type: "application/octet-stream",
+                content: new Uint8Array(20),
+              },
+            ],
           });
           const content = { doc: [{ p: ["Hola María,"] }, { p: ["¿Nos vemos en el café?"] }] };
           const written = compose(content);
@@ -257,7 +264,7 @@ describeFeature(feature, ({ Scenario }) => {
       );
 
       Then(
-        "each reader reads the sender, the subject, both parts and the attachment exactly as written, and a Message-ID at rafters.studio that the second message does not share",
+        "each reader reads the sender, the subject, both parts and both attachments exactly as written, and a Message-ID at rafters.studio that the second message does not share",
         () => {
           const html =
             `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${subject}</title></head>` +
@@ -269,7 +276,10 @@ describeFeature(feature, ({ Scenario }) => {
             expect(read.textBeforeHtml, reader).toBe(true);
             expect(read.text, reader).toBe("Hola María,\n\n¿Nos vemos en el café?\n");
             expect(read.html, reader).toBe(html);
-            expect(read.attachments, reader).toEqual([{ filename, size: 3000 }]);
+            expect(read.attachments, reader).toEqual([
+              { filename, size: 3000 },
+              { filename: "data.bin", size: 20 },
+            ]);
             expect(read.messageId, reader).toBe(ids[0]);
           }
           expect(ids[0]).toMatch(/@rafters\.studio$/);
@@ -354,6 +364,8 @@ describeFeature(feature, ({ Scenario }) => {
     ({ Given, When, Then }) => {
       const ann = { name: "Ann", addr: { local: "ann", domain: "example.org" } };
       const bob = { addr: { local: "bob", domain: "example.org" } };
+      const carol = { addr: { local: "carol", domain: "example.org" } };
+      const dan = { addr: { local: "dan", domain: "example.org" } };
       let p: Parameters<ReturnType<typeof createMail>["replyTo"]>[0];
       let reads: Reads;
       let plain: Written;
@@ -363,8 +375,8 @@ describeFeature(feature, ({ Scenario }) => {
         () => {
           p = {
             from: [john],
-            to: [mary, ann, { group: "Friends", members: [bob] }],
-            cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }],
+            to: [mary, ann, { group: "Friends", members: [bob, carol] }],
+            cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }, dan],
             doc: hello,
           };
         },
@@ -386,6 +398,8 @@ describeFeature(feature, ({ Scenario }) => {
             expect(read.cc, reader).toEqual([
               { name: "Ann", address: "ann@example.org" },
               { name: "", address: "bob@example.org" },
+              { name: "", address: "carol@example.org" },
+              { name: "", address: "dan@example.org" },
             ]);
           }
           expect(plain.envelope.to).toEqual(["jdoe@machine.example"]);
@@ -485,7 +499,8 @@ describeFeature(feature, ({ Scenario }) => {
       "a developer forwards it with forward, attaching the original, and then without attaching it",
       async () => {
         const forward = testMail().forward(p);
-        const input = { from: mary, to: [jane], doc: [{ p: ["Forwarding this along."] }] };
+        const doc = [{ p: ["Forwarding this along."] }];
+        const input = { from: mary, to: [jane], cc: [john], bcc: [sean], doc };
         written = forward({ ...input, attach: true });
         without = forward(input);
         reads = await readBack(written.bytes);
@@ -493,7 +508,7 @@ describeFeature(feature, ({ Scenario }) => {
     );
 
     Then(
-      "each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second",
+      "each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second, and both go to everyone the developer named",
       () => {
         const block = [
           "---------- Forwarded message ---------",
@@ -523,6 +538,12 @@ describeFeature(feature, ({ Scenario }) => {
         const attached = message.slice(start, message.indexOf("\r\n--=_mail_", start));
         expect(Buffer.from(attached, "latin1")).toEqual(Buffer.from(p.raw ?? []));
         expect(text(without)).not.toContain("message/rfc822");
+        for (const { envelope } of [written, without])
+          expect(envelope.to).toEqual([
+            "j-brown@other.example",
+            "jdoe@machine.example",
+            "sean@rafters.studio",
+          ]);
       },
     );
   });

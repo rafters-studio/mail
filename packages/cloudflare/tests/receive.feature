@@ -3,7 +3,7 @@ Feature: Mail is received and sent
   @criterion-2
   Scenario: Mail sent to a person's address is received and kept once
     Given the receiving Worker with the seed directory
-    When Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, and one whose header cannot be read
+    When Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that storage fails to keep until the third time
     Then the person's mailbox holds each message once, byte for byte, and nothing is rejected
 
   @criterion-4

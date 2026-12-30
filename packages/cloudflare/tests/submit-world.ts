@@ -28,7 +28,7 @@ export const make = (from: string, to: string, raw: string) => ({ from, to, raw 
 class Base {
   constructor(_ctx: DurableObjectStateLike, _env: SubmitBindings) {}
 }
-export const SubmitSession = submitObject(Base, make, login, { now: () => clock.now() });
+const SubmitSession = submitObject(Base, make, login, { now: () => clock.now() });
 
 /** A message as `ports.submit` is handed it; CRLF and 7-bit, as `createSender` requires. */
 export const BYTES = new TextEncoder().encode(`From: ${USER}\r\nSubject: Hi\r\n\r\nbody\r\n`);

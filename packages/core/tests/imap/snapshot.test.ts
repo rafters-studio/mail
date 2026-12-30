@@ -60,6 +60,7 @@ test("no part of a password reaches a snapshot, however the login is split", asy
   const secret = 'pa ss"word';
   const logins = [
     LOGIN,
+    `L0 LOGOUT\r\n${LOGIN}`,
     `L1 LOGIN {${user.length}}\r\n${user} {${secret.length}}\r\n${secret}\r\n`,
     `L1 LOGIN {${user.length}+}\r\n${user} {${secret.length}+}\r\n${secret}\r\n`,
     `L1 LOGIN ${user} "pa ss\\"word${"x".repeat(70_000)}`,

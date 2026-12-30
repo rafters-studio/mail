@@ -12,43 +12,57 @@
     "server": "* 6 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft \\*)] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 7] next UID\r\nJ2 OK [READ-WRITE] SELECT completed\r\n"
   },
   {
-    "client": "J3 STORE 1:4 +FLAGS.SILENT (\\Deleted)\r\n",
+    "client": "",
+    "server": "",
+    "change": "idle"
+  },
+  {
+    "client": "J3 STORE 1,4:5 +FLAGS.SILENT (\\Deleted)\r\n",
     "server": "J3 OK STORE completed\r\n"
   },
   {
     "client": "J4 EXPUNGE\r\n",
-    "server": "* 1 EXPUNGE\r\n* 1 EXPUNGE\r\n* 1 EXPUNGE\r\n* 1 EXPUNGE\r\nJ4 OK EXPUNGE completed\r\n"
+    "server": "* 3 EXPUNGE\r\n* 1 FETCH (FLAGS (\\Flagged \\Deleted))\r\n* 6 EXISTS\r\n* 1 EXPUNGE\r\n* 2 EXPUNGE\r\n* 2 EXPUNGE\r\nJ4 OK EXPUNGE completed\r\n"
   },
   {
     "client": "J5 SEARCH ALL\r\n",
-    "server": "* SEARCH 1 2\r\nJ5 OK SEARCH completed\r\n"
+    "server": "* SEARCH 1 2 3\r\nJ5 OK SEARCH completed\r\n"
+  },
+  {
+    "client": "",
+    "server": "",
+    "change": "flag-2"
   },
   {
     "client": "J6 UID SEARCH ALL\r\n",
-    "server": "* SEARCH 5 6\r\nJ6 OK UID SEARCH completed\r\n"
+    "server": "* 1 FETCH (FLAGS ($Other))\r\n* SEARCH 2 6 7\r\nJ6 OK UID SEARCH completed\r\n"
   },
   {
     "client": "J7 FETCH * (UID)\r\n",
-    "server": "* 2 FETCH (UID 6)\r\nJ7 OK FETCH completed\r\n"
+    "server": "* 3 FETCH (UID 7)\r\nJ7 OK FETCH completed\r\n"
   },
   {
-    "client": "J8 UID STORE 6:* +FLAGS (\\Deleted)\r\n",
-    "server": "* 2 FETCH (UID 6 FLAGS (\\Deleted))\r\nJ8 OK UID STORE completed\r\n"
+    "client": "J8 UID STORE 7:* +FLAGS (\\Deleted)\r\n",
+    "server": "* 3 FETCH (UID 7 FLAGS (\\Deleted))\r\nJ8 OK UID STORE completed\r\n"
   },
   {
-    "client": "J9 EXAMINE INBOX\r\n",
-    "server": "* 2 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS ()] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 7] next UID\r\nJ9 OK [READ-ONLY] EXAMINE completed\r\n"
+    "client": "J9 UNSELECT\r\n",
+    "server": "J9 OK UNSELECT completed\r\n"
   },
   {
-    "client": "J10 CLOSE\r\n",
-    "server": "J10 OK CLOSE completed\r\n"
+    "client": "J10 EXAMINE INBOX\r\n",
+    "server": "* 3 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS ()] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 8] next UID\r\nJ10 OK [READ-ONLY] EXAMINE completed\r\n"
   },
   {
-    "client": "J11 STATUS INBOX (MESSAGES)\r\n",
-    "server": "* STATUS \"INBOX\" (MESSAGES 2)\r\nJ11 OK STATUS completed\r\n"
+    "client": "J11 CLOSE\r\n",
+    "server": "J11 OK CLOSE completed\r\n"
   },
   {
-    "client": "J12 LOGOUT\r\n",
-    "server": "* BYE logging out\r\nJ12 OK LOGOUT completed\r\n"
+    "client": "J12 STATUS INBOX (MESSAGES)\r\n",
+    "server": "* STATUS \"INBOX\" (MESSAGES 3)\r\nJ12 OK STATUS completed\r\n"
+  },
+  {
+    "client": "J13 LOGOUT\r\n",
+    "server": "* BYE logging out\r\nJ13 OK LOGOUT completed\r\n"
   }
 ]

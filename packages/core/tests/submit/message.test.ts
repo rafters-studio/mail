@@ -60,7 +60,7 @@ describe("asSent", () => {
   test.each([
     ["in capitals", "BCC: hidden@example.org\r\n"],
     ["with a tab before the colon", "Bcc\t: hidden@example.org\r\n"],
-    ["folded", "Bcc: hidden@example.org,\r\n\tother@example.org\r\n"],
+    ["folded", "Bcc: hidden@example.org,\r\n other@example.org,\r\n\tthird@example.org\r\n"],
     ["resent", "Resent-Bcc: hidden@example.org\r\n"],
   ])("a blind field %s goes whole, and every other byte stays", (_name, field) => {
     expect(sent(`${before}${field}${after}`).text).toBe(`${before}${after}`);
@@ -78,7 +78,7 @@ describe("hasDate and holdInput", () => {
   test("an edit, another mailbox and another day each hash apart, and the same input together", () => {
     const one = hash(holdInput("box", bytes, ""));
     expect(hash(holdInput("box", bytes, ""))).toBe(one);
-    expect(hash(holdInput("box", latin1(`${FROM}\r\nEdited\r\n`), ""))).not.toBe(one);
+    expect(hash(holdInput("box", latin1(`${FROM}\r\nEdit\r\n`), ""))).not.toBe(one);
     expect(hash(holdInput("other", bytes, ""))).not.toBe(one);
     expect(hash(holdInput("box", bytes, "2026-03-03"))).not.toBe(one);
   });

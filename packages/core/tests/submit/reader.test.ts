@@ -35,7 +35,7 @@ describe("messageReader", () => {
     return { end, kept: binary(reader.bytes()), size: reader.size() };
   };
 
-  test.each(["\n.\n", "\n.\r\n", "\r\n.\n", "\r.\r", "\r.\r\n", "\r\n.\rx"])(
+  test.each(["\n.\n", "\n.\r\n", "\r\n.\n", "\r.\r", "\r.\r\n", "\rx.\r\n", "\r\n.\rx"])(
     "%j does not end a message, so what follows it is still the message",
     (smuggled) => {
       const { end, kept } = read(`hello${smuggled}MAIL FROM:<x@y.z>\r\n`);

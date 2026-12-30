@@ -28,9 +28,11 @@ describe("appPasswordLogin", () => {
   });
 
   it("gives null for a key that holds only some of the actions needed", async () => {
-    const api = fakeApi([key({ permissions: { imap: ["connect"] } })]);
-    const both = appPasswordLogin(api, "mail.test", { imap: ["connect", "idle"] });
-    expect(await both("alice@example.test", "s3cret")).toBeNull();
+    const api = fakeApi([key({ permissions: READ })]);
+    for (const needed of [{ imap: ["connect", "idle"] }, { ...READ, ...SEND }]) {
+      const login = appPasswordLogin(api, "mail.test", needed);
+      expect(await login("alice@example.test", "s3cret")).toBeNull();
+    }
   });
 
   it("gives null for a refusal, by its code or its body's code", async () => {

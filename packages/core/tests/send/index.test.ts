@@ -69,7 +69,7 @@ describe("createSender", () => {
     ["a bare LF", writtenOf(octets("a\nb\r\n"), FROM, [A])],
     ["no final CRLF", writtenOf(octets("a\r\nb"), FROM, [A])],
     ["a control character in from", writtenOf(octets(MESSAGE), "a\u0001@example.net", [A])],
-    ["a space in to", writtenOf(octets(MESSAGE), FROM, ["a b@example.net"])],
+    ["a space in to", writtenOf(octets(MESSAGE), FROM, [A, "a b@example.net"])],
     ["a less-than in to", writtenOf(octets(MESSAGE), FROM, ["<a@example.net"])],
     ["a greater-than in to", writtenOf(octets(MESSAGE), FROM, ["a@example.net>"])],
   ])("%s throws a TypeError, and claims nothing", async (_what, written) => {

@@ -7,7 +7,7 @@ import { clock } from "./clock.ts";
 import { gate, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
 import { BYTES, input, submitWorld } from "./submit-world.ts";
 
-// A 26 MB message takes seconds to decode, and each login derives a key.
+// Each login derives a key.
 vi.setConfig({ testTimeout: 60_000 });
 
 const T = Date.parse("2026-11-02T12:00:00.000Z");

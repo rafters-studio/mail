@@ -26,6 +26,11 @@ const BOUNCE: SendEvent = {
 const NOTICE = [{ mailbox: MAILBOX, via: "notice" }];
 const post = () => new Request("https://mail.example/webhooks/resend", { method: "POST" });
 const notices = (w: World) => w.rows("SELECT mailbox, via FROM deliveries WHERE via = 'notice'");
+/** The words of the notice kept. */
+const said = (w: World) =>
+  new TextDecoder().decode(
+    w.blobs.get(String(w.rows("SELECT blob FROM deliveries WHERE via = 'notice'")[0]?.["blob"])),
+  );
 /** The Worker's bindings, as the sending example binds them to the mailbox and blobs. */
 const bound = (w: World) => ({
   MAIL_DB: w.env.MAIL_DB,
@@ -71,6 +76,7 @@ describe("a later bounce", () => {
       await sendingWorker({}).queue({ messages: [message] }, bound(w));
       expect(log).toEqual(["ack"]);
       expect(notices(w)).toEqual(NOTICE);
+      expect(said(w)).toContain("a@x.example");
       expect(w.pings).toEqual([`name:${MAILBOX}`]);
     },
   );
@@ -129,7 +135,7 @@ describe("a later bounce", () => {
 
   test("an event with no send throws within the hour, so it is retried, and is logged after", async () => {
     clock.set(BOUNCE.at.getTime());
-    const w = submitWorld();
+    const w = await sent();
     const untraced = { ...BOUNCE, providerId: "cf-none" };
     const older = { ...untraced, eventId: "e2", at: new Date(BOUNCE.at.getTime() - 3_600_001) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -148,6 +154,8 @@ describe("a later bounce", () => {
     await expect(
       hear({ ...bound(w), MAIL_BLOBS: { put, delete: w.r2.delete } }, BOUNCE),
     ).rejects.toThrow("put");
+    w.fails.sql = /^INSERT INTO deliveries/;
+    await expect(hear(bound(w), BOUNCE)).rejects.toThrow("D1 failed");
   });
 
   test("with no secret, an event that is no bounce is recorded, and a bounce fails", async () => {

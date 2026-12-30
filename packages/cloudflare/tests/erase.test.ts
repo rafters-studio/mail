@@ -70,6 +70,8 @@ describe("the alarm's due time", () => {
   test("a rule pushes the alarm to its end, and clearing it moves the alarm back in", async () => {
     const b = await filled(1, 0);
     const end = DUE + 31_536_000_000;
+    // The second rule replaces the first.
+    await b.object.setRetention(end - 1000);
     await b.object.setRetention(end);
     await b.object.expunge([1]);
     expect(b.state.alarm.at).toBe(end);
@@ -147,14 +149,16 @@ describe("a batch", () => {
   );
 
   test("an object a live message still names is not deleted", async () => {
-    const b = await filled(2, 1);
-    b.state.mem.sql.exec("UPDATE messages SET blob = ?", `blob/${idAt(T + 1, 1)}`);
+    const b = await filled(4, 2);
+    // Each of the two expunged has the object of one that is still there.
+    b.state.mem.sql.exec(
+      "UPDATE messages SET blob = (SELECT live.blob FROM messages AS live WHERE live.uid = messages.uid + 2) WHERE uid <= 2",
+    );
     clock.set(DUE);
     await b.object.alarm();
-    expect(erased(b)).toBe(1);
-    expect(b.blobs.has(`blob/${idAt(T + 1, 1)}`)).toBe(true);
+    expect(erased(b)).toBe(2);
     expect(await b.object.bytes(1)).toBeNull();
-    expect(await b.object.bytes(2)).not.toBeNull();
+    for (const uid of [3, 4]) expect(await b.object.bytes(uid)).not.toBeNull();
   });
 });
 

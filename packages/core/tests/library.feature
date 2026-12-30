@@ -15,8 +15,8 @@ Feature: A developer reads and writes mail with the library
   @criterion-7
   Scenario: A developer writes a message and every reader reads it back
     Given a mail made with createMail for rafters.studio
-    When the developer writes a message with a non-ASCII sender, a text and an HTML part, and an attachment with a long non-ASCII filename, and then writes it again
-    Then each reader reads the sender, the subject, both parts and the attachment exactly as written, and a Message-ID at rafters.studio that the second message does not share
+    When the developer writes a message with a non-ASCII sender, a text and an HTML part, and two attachments, one with a long non-ASCII filename, and then writes it again
+    Then each reader reads the sender, the subject, both parts and both attachments exactly as written, and a Message-ID at rafters.studio that the second message does not share
 
   @criterion-9
   Scenario: A developer replies to a message
@@ -46,7 +46,7 @@ Feature: A developer reads and writes mail with the library
   Scenario: A forward shows the original in full
     Given the parent a2-1 with an attachment
     When a developer forwards it with forward, attaching the original, and then without attaching it
-    Then each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second
+    Then each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second, and both go to everyone the developer named
 
   @criterion-17
   Scenario: A developer makes masked addresses

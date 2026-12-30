@@ -119,17 +119,18 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     const gone = idAt(T + 7000, 5);
 
     Given(
-      "a person's INBOX open in one mail app in IDLE, and a second mail app logged in to the same mailbox",
+      "a person's INBOX open in one mail app in IDLE, a second mail app logged in to the same mailbox, and a third that has logged out of it",
       async () => {
         w = world();
         idler = await app(w, "idling");
         second = await app(w, "logged-in");
+        await say(await app(w, "logged-in"), "z LOGOUT\r\n");
         from = idler.server.text().length;
       },
     );
 
     When(
-      "deliveries arrive out of order, close together, and one whose bytes are gone",
+      "deliveries arrive out of order, close together, one whose bytes are gone, and more at once than a page holds",
       async () => {
         // Out of order: the later id commits and is pulled before the earlier one.
         w.deliver(idAt(T + 5000, 2), mail("later@x"));
@@ -143,6 +144,11 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         await Promise.all([first, w.mailbox().ping()]);
         w.deliver(gone, null);
         await w.mailbox().ping();
+        // A pull starts ten minutes back, so one that stopped at a page of 100 would never get past these.
+        for (let i = 0; i < 120; i++) w.deliver(idAt(T + 8000 + i, 6 + i), mail(`many-${i}@x`));
+        await w.mailbox().ping();
+        w.deliver(idAt(T + 68_000, 200), mail("last@x"));
+        await w.mailbox().ping();
         await w.mailboxState.settled();
       },
     );
@@ -150,7 +156,9 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     Then(
       "both apps are told of every delivery that can be read, each once, none is lost, and a revoke would still reach both",
       async () => {
-        const ids = ["earlier@x", "first@x", "later@x", "second@x"];
+        const ids = ["earlier@x", "first@x", "last@x", "later@x", "second@x"]
+          .concat(Array.from({ length: 120 }, (_, i) => `many-${i}@x`))
+          .toSorted();
         const told = [
           ...idler.server
             .text()
@@ -159,13 +167,13 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         ].map((m) => Number(m[1]));
         // Each count is greater than the last, so no delivery was told twice.
         expect(told).toEqual([...new Set(told)].toSorted((a, b) => a - b));
-        expect(told.at(-1)).toBe(4);
+        expect(told.at(-1)).toBe(ids.length);
         await idler.frame("DONE\r\n");
         expect((await messageIds(idler)).toSorted()).toEqual(ids);
         // Read before the second app selects, which would register it again.
         expect([...w.mailboxState.mem.sql.exec("SELECT name FROM sessions")]).toHaveLength(2);
         expect([idler, second].map((c) => c.server.closes)).toEqual([[], []]);
-        expect(await say(second, "b SELECT INBOX\r\n")).toContain("* 4 EXISTS");
+        expect(await say(second, "b SELECT INBOX\r\n")).toContain(`* ${ids.length} EXISTS`);
         expect((await messageIds(second)).toSorted()).toEqual(ids);
         expect(
           [...w.mailboxState.mem.sql.exec("SELECT delivery FROM skipped")].map(
@@ -489,7 +497,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       });
 
       When(
-        "a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works",
+        "a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives twice meanwhile, and storage then works",
         async () => {
           let storage: "refuses" | "breaks off" | "works" = "refuses";
           const get = w.r2.get;
@@ -513,6 +521,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
           told = [await pull()];
           storage = "breaks off";
           w.deliver(idAt(T + 3_600_000, 2), mail("later@x"));
+          w.deliver(idAt(T + 3_600_001, 3), mail("later@x"));
           told.push(await pull());
           storage = "works";
           told.push(await pull(), await pull());

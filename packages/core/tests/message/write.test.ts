@@ -32,16 +32,21 @@ describe("the bytes written", () => {
   });
 });
 
+/** A script link as deep as a document goes, never first, and with a safe address in it. */
+const LINK = { a: "click here", href: "javascript:alert(1)//https://x.example" };
+const LIST = { ul: [["one"], ["two ", { em: ["and ", { strong: ["so ", LINK] }] }]] };
+const HIDING = { quote: { attribution: "", blocks: [{ p: ["Hi"] }, LIST] } };
+
 describe("what the writer refuses, drawing no entropy", () => {
   const to = [mary];
 
   test.each([
     [
       "a line break in an address",
-      { from: sean, to, replyTo: [box("a\r\nBcc: b", "x.example")] },
+      { from: sean, to, replyTo: [mary, box("a\r\nBcc: b", "x.example")] },
       { doc },
       "address",
-      "replyTo[0].addr.local",
+      "replyTo[1].addr.local",
       "addresses must be US-ASCII dot-atom text",
     ],
     [
@@ -55,9 +60,9 @@ describe("what the writer refuses, drawing no entropy", () => {
     [
       "a link to anything but http, https or mailto",
       { from: sean, to },
-      { doc: [{ p: [{ a: "click here", href: "javascript:alert(1)" }] }] },
+      { doc: [{ p: ["Hi"] }, { forward: { header: [], blocks: [{ p: ["Hi"] }, HIDING] } }] },
       "unsafe-link",
-      "doc[0].p[0].href",
+      "doc[1].forward.blocks[1].quote.blocks[1].ul[1][1].em[1].strong[1].href",
       "links must be http, https or mailto",
     ],
   ] as const)("%s", (_rule, head, content, code, field, said) => {
@@ -71,13 +76,19 @@ describe("the envelope", () => {
     const written = testMail().compose({
       from: sean,
       to: [box("mary", "example.com")],
-      cc: [box("john", "example.org"), box("mary", "EXAMPLE.COM"), box("Mary", "example.com")],
+      cc: [
+        box("john", "example.org"),
+        box("mary", "EXAMPLE.COM"),
+        box("Mary", "example.com"),
+        box("mary", "example.org"),
+      ],
       bcc: [box("john", "example.org")],
     })({ doc });
     expect(written.envelope.to).toEqual([
       "mary@example.com",
       "john@example.org",
       "Mary@example.com",
+      "mary@example.org",
     ]);
   });
 });

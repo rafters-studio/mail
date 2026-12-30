@@ -10,6 +10,10 @@ const LOGIN = 'L1 LOGIN sean@rafters.studio "pa ss\\"word"\r\n';
 
 test("a store call that rejects rejects that session call and every later one", async () => {
   const down = new Error("the store is down");
+  const locked = createImapSession({
+    store: { ...memoryStore(), login: () => Promise.reject(down) },
+  });
+  await expect(locked.receive(latin1(LOGIN))).rejects.toBe(down);
   const session = createImapSession({
     store: { ...memoryStore(), open: () => Promise.reject(down) },
   });

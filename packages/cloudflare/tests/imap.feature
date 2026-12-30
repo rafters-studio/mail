@@ -2,8 +2,8 @@ Feature: A mail app reads mail over IMAP
 
   @criterion-12
   Scenario: New mail reaches every mail app, however it arrives
-    Given a person's INBOX open in one mail app in IDLE, and a second mail app logged in to the same mailbox
-    When deliveries arrive out of order, close together, and one whose bytes are gone
+    Given a person's INBOX open in one mail app in IDLE, a second mail app logged in to the same mailbox, and a third that has logged out of it
+    When deliveries arrive out of order, close together, one whose bytes are gone, and more at once than a page holds
     Then both apps are told of every delivery that can be read, each once, none is lost, and a revoke would still reach both
 
   @criterion-13
@@ -45,7 +45,7 @@ Feature: A mail app reads mail over IMAP
   @criterion-1
   Scenario: A message storage fails to give reaches the person once storage gives it
     Given a person's INBOX open in a mail app in IDLE
-    When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives meanwhile, and storage then works
+    When a message arrives whose bytes storage first refuses and then breaks off giving, mail from an hour later arrives twice meanwhile, and storage then works
     Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
 
   @criterion-2

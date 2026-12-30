@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Outcome } from "../../src/send/index.ts";
 import { type SubmitSession } from "../../src/submit/index.ts";
-import { GOLDENS } from "./goldens.ts";
+import { GOLDENS, PLAIN } from "./goldens.ts";
 import { answerTo, fakePorts, logIn, say, send, sentText, session } from "./harness.ts";
 
 const FROM = "From: sean@rafters.studio\r\n";
@@ -92,6 +92,14 @@ describe("the command table", () => {
 });
 
 describe("logging in", () => {
+  test("a login that throws answers 454, however often, and closes nothing", async () => {
+    const s = session(fakePorts({ login: down }).ports);
+    for (let i = 0; i < 4; i++) {
+      expect(await say(s, `AUTH PLAIN ${PLAIN}\r\n`)).toBe("454 Try again\r\n");
+    }
+    expect(s.closed()).toBe(false);
+  });
+
   test("only a 535 counts toward the three that close, and the count is saved", async () => {
     const wrong = `AUTH PLAIN ${btoa("\0user\0wrong")}\r\n`;
     let s = session(fakePorts().ports);
@@ -186,6 +194,7 @@ describe("the message", () => {
     const today = await holdKey(noDate, "2026-03-02T01:00:00Z");
     expect(await holdKey(noDate, "2026-03-02T23:00:00Z")).toBe(today);
     expect(await holdKey(noDate, "2026-03-03T01:00:00Z")).not.toBe(today);
+    expect(await holdKey(noDate.replace("Body", "Edit"), "2026-03-02T01:00:00Z")).not.toBe(today);
     expect(await holdKey(MESSAGE, "2026-03-02T01:00:00Z")).toBe(
       await holdKey(MESSAGE, "2026-03-03T01:00:00Z"),
     );
