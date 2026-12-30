@@ -53,7 +53,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When(
-      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that the directory and then storage fail to take until the fourth time",
+      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that the directory and then storage fail to take until the fifth time",
       async () => {
         rejects = [
           ...(await hand(world.env, MARY, SEAN)),
@@ -61,7 +61,7 @@ describeFeature(feature, ({ Scenario }) => {
           ...(await hand(world.env, "", SEAN, INTL)),
           ...(await hand(world.env, MARY, SEAN, garbage)),
         ];
-        // The directory fails, then storage at the bytes and at the row. The Worker throws, so the message is neither accepted nor refused, and comes again.
+        // The directory fails at the domain and at the address, then storage at the bytes and at the row. The Worker throws, so the message is neither accepted nor refused, and comes again.
         const { MAIL_BLOBS, MAIL_DB } = world.env;
         const fails = async (): Promise<never> => {
           throw new Error("it is down");
@@ -73,6 +73,7 @@ describeFeature(feature, ({ Scenario }) => {
               : MAIL_DB.prepare(sql),
         });
         for (const env of [
+          { ...world.env, MAIL_DB: without(/FROM domains/) },
           { ...world.env, MAIL_DB: without(/FROM addresses/) },
           { ...world.env, MAIL_BLOBS: { ...MAIL_BLOBS, put: fails } },
           { ...world.env, MAIL_DB: without(/^INSERT/) },

@@ -22,6 +22,11 @@ test("a store call that rejects rejects that session call and every later one", 
   );
   await expect(session.receive(latin1("L2 SELECT INBOX\r\n"))).rejects.toBe(down);
   await expect(session.receive(latin1("L3 NOOP\r\n"))).rejects.toBe(down);
+  // Read as nothing there, a mailbox that fails at a sync would have the app drop every message.
+  const store = memoryStore();
+  const say = await selected(store);
+  store.open = () => Promise.reject(down);
+  await expect(say.sync()).rejects.toBe(down);
 });
 
 test("EXPUNGE and UID EXPUNGE announce and drop only what the store says it removed", async () => {
