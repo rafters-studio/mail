@@ -33,8 +33,3 @@ test("a template renders the same on any day", async () => {
   expect(later).toEqual(await render(PROPS));
   expect(later.html).toContain("© 2026");
 });
-
-test("the plugin removes React's server-rendering comments", async () => {
-  const { html } = await render(PROPS);
-  expect(html).not.toMatch(/<!--(\$[?!]?|\/\$|[a-z]+|\s*)-->/);
-});

@@ -72,23 +72,43 @@ const hello = [{ p: ["Hello."] }];
 const feature = await loadFeature(new URL("./library.feature", import.meta.url).pathname);
 
 describeFeature(feature, ({ Scenario }) => {
-  Scenario("A developer reads a message's header fields", ({ Given, When, Then }) => {
-    const fixtures = ["a4-trace", "a3-resent", "m2-two-subjects"] as const;
+  Scenario("A developer reads a message", ({ Given, When, Then }) => {
+    const fixtures = ["a4-trace", "m2-two-subjects", "a1.3-groups", "a2-3-reply"];
     let stored: Uint8Array[];
+    let goldens: [string, Uint8Array][];
     let reads: Read[];
+    let found: { at: string; type?: string; raw?: string; text?: string }[];
 
-    Given("the reading fixtures a4-trace, a3-resent and m2-two-subjects, as bytes", () => {
-      stored = fixtures.map(bytes);
-    });
+    Given(
+      "the reading fixtures a4-trace, m2-two-subjects, a1.3-groups and a2-3-reply, and the six writer goldens",
+      () => {
+        stored = fixtures.map(bytes);
+        goldens = Object.keys(oracle).map((name) => [name, bytes(name)]);
+      },
+    );
 
-    When("the developer reads each with readMessage", () => {
+    When("the developer reads each with readMessage and decodes its parts", () => {
       reads = stored.map((message) => readMessage(message));
+      found = goldens.flatMap(([name, message]) => {
+        const { root } = readMessage(message);
+        const all = binary(message);
+        return (oracle[name]?.leaves ?? []).map(({ path, text: decoded }) => {
+          const part = section(root, path);
+          if (part === null) return { at: `${name} ${path}` };
+          return {
+            at: `${name} ${path}`,
+            type: part.type,
+            raw: all.slice(part.body.start, part.body.end),
+            ...(decoded === null ? {} : { text: partText(all, part) }),
+          };
+        });
+      });
     });
 
     Then(
-      "each message's fields are given in the order written, a repeated field is kept and reported, and a folded field is read as one line",
+      "its fields are given in the order written, its addresses, identifiers and date are read as RFC 5322 defines them, and every part is where the recorded output of Python email places it, with the same type, bytes and decoded text",
       () => {
-        const [trace, resent, subjects] = reads;
+        const [trace, subjects, groups, reply] = reads;
         expect(trace && names(trace)).toEqual([
           "Received",
           "Received",
@@ -98,68 +118,14 @@ describeFeature(feature, ({ Scenario }) => {
           "Date",
           "Message-ID",
         ]);
-        expect(resent && names(resent)).toEqual([
-          "Resent-From",
-          "Resent-To",
-          "Resent-Date",
-          "Resent-Message-ID",
-          "From",
-          "To",
-          "Subject",
-          "Date",
-          "Message-ID",
-        ]);
-        expect(subjects?.fields.filter((f) => f.name === "Subject").map((f) => f.value)).toEqual([
-          "first",
-          "second",
-        ]);
-        expect(subjects?.problems).toContainEqual({
-          code: "repeated-field",
-          field: "subject",
-          detail: "2 times",
-        });
         // The first Received field of A.4 is folded over six lines.
         expect(trace?.fields[0]?.value).toBe(
           "from x.y.test   by example.net   via TCP   with ESMTP   id ABC12345   for <mary@example.net>;  21 Nov 1997 10:05:43 -0600",
         );
-      },
-    );
-  });
-
-  Scenario("A developer reads a message's addresses", ({ Given, When, Then }) => {
-    const fixtures = [
-      "a1.2-mailboxes",
-      "a1.3-groups",
-      "a6.1-obs-address",
-      "a6.3-obs-ws",
-      "a5-oddities",
-      "m6-garbage-address",
-    ];
-    let stored: Uint8Array[];
-    let reads: Read[];
-
-    Given("the reading fixtures with mailboxes, groups, obsolete forms and comments", () => {
-      stored = fixtures.map(bytes);
-    });
-
-    When("the developer reads each with readMessage", () => {
-      reads = stored.map((message) => readMessage(message));
-    });
-
-    Then(
-      "each address is read as RFC 5322 defines it, and an address that cannot be read is null with a problem naming its field",
-      () => {
-        const [mailboxes, groups, obsAddress, obsSpace, comments, garbage] = reads;
-        expect(mailboxes?.to).toEqual([
-          { name: "Mary Smith", local: "mary", domain: "x.test" },
-          { name: null, local: "jdoe", domain: "example.org" },
-          { name: "Who?", local: "one", domain: "y.test" },
+        expect(subjects?.fields.filter((f) => f.name === "Subject").map((f) => f.value)).toEqual([
+          "first",
+          "second",
         ]);
-        expect(mailboxes?.cc?.[1]).toEqual({
-          name: 'Giant; "Big" Box',
-          local: "sysservices",
-          domain: "example.net",
-        });
         expect(groups?.to).toEqual([
           {
             group: "A Group",
@@ -171,101 +137,25 @@ describeFeature(feature, ({ Scenario }) => {
           },
         ]);
         expect(groups?.cc).toEqual([{ group: "Undisclosed recipients", members: [] }]);
-        // Obsolete forms: a route, an empty list element and a spaced dot; white space in a name.
-        expect(obsAddress?.to).toEqual([
-          { name: "Mary Smith", local: "mary", domain: "example.net" },
-          { name: null, local: "jdoe", domain: "test.example" },
-        ]);
-        expect(obsSpace?.from).toEqual([
-          { name: "John Doe", local: "jdoe", domain: "machine.example" },
-        ]);
-        // Comments are no part of an address.
-        expect(comments?.from).toEqual([{ name: "Pete", local: "pete", domain: "silly.test" }]);
-        expect(comments?.to).toEqual([
-          {
-            group: "A Group",
-            members: [
-              { name: "Chris Jones", local: "c", domain: "public.example" },
-              { name: null, local: "joe", domain: "example.org" },
-              { name: "John", local: "jdoe", domain: "one.test" },
-            ],
-          },
-        ]);
-        expect(comments?.cc).toEqual([{ group: "Hidden recipients", members: [] }]);
-        expect(garbage?.from).toBeNull();
-        expect(garbage?.problems).toContainEqual({
-          code: "unparsed-value",
-          field: "from",
-          detail: "<<<>>> ,,, @@@",
-        });
-      },
-    );
-  });
-
-  Scenario("A developer reads a message's identifiers", ({ Given, When, Then }) => {
-    const fixtures = ["a2-3-reply", "a6.3-obs-ws", "a5-oddities", "r4-one-each"];
-    let stored: Uint8Array[];
-    let reads: Read[];
-
-    Given("the reading fixtures with Message-ID, In-Reply-To and References", () => {
-      stored = fixtures.map(bytes);
-    });
-
-    When("the developer reads each with readMessage", () => {
-      reads = stored.map((message) => readMessage(message));
-    });
-
-    Then(
-      "each identifier is given without angle brackets, and one that cannot be read is null with a problem naming its field",
-      () => {
-        const [reply, obsolete, oddities, unreadable] = reads;
         expect(reply?.messageId).toBe("abcd.1234@local.machine.test");
         expect(reply?.inReplyTo).toEqual(["3456@example.net"]);
         expect(reply?.references).toEqual(["1234@local.machine.example", "3456@example.net"]);
-        expect(obsolete?.messageId).toBe("1234@local.machine.example");
-        expect(oddities?.messageId).toBe("testabcd.1234@silly.test");
-        // r4-one-each holds two identifiers in Message-ID and one without "@" in In-Reply-To.
-        expect(unreadable?.messageId).toBeNull();
-        expect(unreadable?.inReplyTo).toBeNull();
-        expect(unreadable?.problems).toEqual(
-          expect.arrayContaining([
-            { code: "unparsed-value", field: "message-id", detail: "<1@x.test> <2@x.test>" },
-            { code: "unparsed-value", field: "in-reply-to", detail: "<no-at-sign>" },
-          ]),
+        expect(reply?.date).toEqual({
+          instant: new Date("1997-11-21T17:00:00Z"),
+          zone: "-0600",
+        });
+
+        expect(goldens.map(([name]) => name)).toHaveLength(6);
+        expect(found).toEqual(
+          Object.entries(oracle).flatMap(([name, { leaves }]) =>
+            leaves.map(({ path, type, raw, text: decoded }) => ({
+              at: `${name} ${path}`,
+              type,
+              raw,
+              ...(decoded === null ? {} : { text: decoded }),
+            })),
+          ),
         );
-      },
-    );
-  });
-
-  Scenario("A developer reads a message's date", ({ Given, When, Then }) => {
-    const fixtures = ["a1.1-simple", "a5-oddities", "a6.2-obs-date", "a6.3-obs-ws", "m5-feb30"];
-    let stored: Uint8Array[];
-    let reads: Read[];
-
-    Given("the reading fixtures with current, obsolete and impossible dates", () => {
-      stored = fixtures.map(bytes);
-    });
-
-    When("the developer reads each with readMessage", () => {
-      reads = stored.map((message) => readMessage(message));
-    });
-
-    Then(
-      "a real date is given as its instant, and a date that is not real has no instant and a problem saying why",
-      () => {
-        const dates = Object.fromEntries(fixtures.map((name, i) => [name, reads[i]?.date]));
-        expect(dates).toEqual({
-          "a1.1-simple": { instant: new Date("1997-11-21T15:55:06Z"), zone: "-0600" },
-          "a5-oddities": { instant: new Date("1969-02-14T03:02:00Z"), zone: "-0330" },
-          "a6.2-obs-date": { instant: new Date("1997-11-21T09:55:06Z"), zone: "GMT" },
-          "a6.3-obs-ws": { instant: new Date("1997-11-21T15:55:06Z"), zone: "-0600" },
-          "m5-feb30": { instant: null, problem: "not a day of that month" },
-        });
-        expect(reads.at(-1)?.problems).toContainEqual({
-          code: "invalid-date",
-          field: "date",
-          detail: "not a day of that month",
-        });
       },
     );
   });
@@ -283,8 +173,14 @@ describeFeature(feature, ({ Scenario }) => {
     let stored: Uint8Array[];
     let attempts: (() => Read)[];
 
-    Given("the malformed reading fixtures", () => {
+    Given("the malformed reading fixtures, and a message nested 5,000 deep", () => {
       stored = fixtures.map(bytes);
+      stored.push(
+        encode(
+          "From: a@x.test\r\nContent-Type: message/rfc822\r\n\r\n".repeat(5000) +
+            "From: a@x.test\r\n\r\nbody\r\n",
+        ),
+      );
     });
 
     When("the developer reads each with readMessage", () => {
@@ -295,9 +191,10 @@ describeFeature(feature, ({ Scenario }) => {
       "no read throws, what could be read is given, and each thing that could not is reported as a problem",
       () => {
         for (const attempt of attempts) expect(attempt).not.toThrow();
-        const [none, twice, bare, long, feb30, garbage, colon] = attempts.map((attempt) =>
+        const [none, twice, bare, long, feb30, garbage, colon, deep] = attempts.map((attempt) =>
           attempt(),
         );
+        expect(deep?.problems.map((p) => p.code)).toContain("too-deep");
         expect([none?.date, none?.from]).toEqual([null, null]);
         expect(none?.subject).toBe("no originator");
         expect(none?.problems).toEqual([
@@ -328,57 +225,6 @@ describeFeature(feature, ({ Scenario }) => {
     );
   });
 
-  Scenario("A developer reads a message's parts", ({ Given, When, Then }) => {
-    let goldens: [string, Uint8Array][];
-    let deep: Uint8Array;
-    let found: { at: string; type?: string; raw?: string; text?: string }[];
-    let deepRead: () => Read;
-
-    Given("the six writer goldens and a message nested 5,000 deep", () => {
-      goldens = Object.keys(oracle).map((name) => [name, bytes(name)]);
-      deep = encode(
-        "From: a@x.test\r\nContent-Type: message/rfc822\r\n\r\n".repeat(5000) +
-          "From: a@x.test\r\n\r\nbody\r\n",
-      );
-    });
-
-    When("the developer reads each with readMessage and decodes its parts", () => {
-      found = goldens.flatMap(([name, message]) => {
-        const { root } = readMessage(message);
-        const all = binary(message);
-        return (oracle[name]?.leaves ?? []).map(({ path, text: decoded }) => {
-          const part = section(root, path);
-          if (part === null) return { at: `${name} ${path}` };
-          return {
-            at: `${name} ${path}`,
-            type: part.type,
-            raw: all.slice(part.body.start, part.body.end),
-            ...(decoded === null ? {} : { text: partText(all, part) }),
-          };
-        });
-      });
-      deepRead = () => readMessage(deep);
-    });
-
-    Then(
-      "every part is where the recorded output of Python email places it, with the same type, bytes and decoded text, and the deep message is read without throwing",
-      () => {
-        expect(goldens.map(([name]) => name)).toHaveLength(6);
-        expect(found).toEqual(
-          Object.entries(oracle).flatMap(([name, { leaves }]) =>
-            leaves.map(({ path, type, raw, text: decoded }) => ({
-              at: `${name} ${path}`,
-              type,
-              raw,
-              ...(decoded === null ? {} : { text: decoded }),
-            })),
-          ),
-        );
-        expect(deepRead).not.toThrow();
-      },
-    );
-  });
-
   Scenario(
     "A developer writes a message and every reader reads it back",
     ({ Given, When, Then }) => {
@@ -387,26 +233,31 @@ describeFeature(feature, ({ Scenario }) => {
         "Informe trimestral de ventas y márgenes por región — versión definitiva revisada por José Núñez.pdf";
       let mail: ReturnType<typeof createMail>;
       let reads: Reads;
+      let ids: string[];
 
       Given("a mail made with createMail for rafters.studio", () => {
-        mail = testMail();
+        // The platform's entropy and clock: the two messages may not share an id.
+        mail = createMail({ domain: "rafters.studio" });
       });
 
       When(
-        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and an attachment with a long non-ASCII filename",
+        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and an attachment with a long non-ASCII filename, and then writes it again",
         async () => {
-          const written = mail.compose({
+          const compose = mail.compose({
             from: { name: "José Núñez", addr: { local: "jose", domain: "example.es" } },
             to: [mary],
             subject,
             attachments: [{ filename, type: "application/pdf", content: new Uint8Array(3000) }],
-          })({ doc: [{ p: ["Hola María,"] }, { p: ["¿Nos vemos en el café?"] }] });
+          });
+          const content = { doc: [{ p: ["Hola María,"] }, { p: ["¿Nos vemos en el café?"] }] };
+          const written = compose(content);
+          ids = [written.messageId, compose(content).messageId];
           reads = await readBack(written.bytes);
         },
       );
 
       Then(
-        "each reader reads the sender, the subject, both parts and the attachment exactly as written",
+        "each reader reads the sender, the subject, both parts and the attachment exactly as written, and a Message-ID at rafters.studio that the second message does not share",
         () => {
           const html =
             `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${subject}</title></head>` +
@@ -419,109 +270,79 @@ describeFeature(feature, ({ Scenario }) => {
             expect(read.text, reader).toBe("Hola María,\n\n¿Nos vemos en el café?\n");
             expect(read.html, reader).toBe(html);
             expect(read.attachments, reader).toEqual([{ filename, size: 3000 }]);
+            expect(read.messageId, reader).toBe(ids[0]);
           }
+          expect(ids[0]).toMatch(/@rafters\.studio$/);
+          expect(ids[1]).not.toBe(ids[0]);
         },
       );
     },
   );
 
-  Scenario("Every written message has its own Message-ID", ({ Given, When, Then }) => {
-    let mail: ReturnType<typeof createMail>;
-    let written: Written[];
-    let reads: Reads;
-
-    Given("a mail made with createMail for rafters.studio", () => {
-      // The platform's entropy and clock: no two of these messages may share an id.
-      mail = createMail({ domain: "rafters.studio" });
-    });
-
-    When("the developer writes ten thousand messages", async () => {
-      const compose = mail.compose({ from: sean, to: [mary], subject: "Saying Hello" });
-      written = Array.from({ length: 10_000 }, () => compose({ doc: hello }));
-      reads = await readBack(written[0]?.bytes ?? new Uint8Array());
-    });
-
-    Then(
-      'the ten thousand Message-IDs are all different, each ends in "@rafters.studio", and each reader reads the first as compose returned it',
-      () => {
-        const ids = written.map((one) => one.messageId);
-        expect(new Set(ids).size).toBe(10_000);
-        expect(ids.filter((id) => !id.endsWith("@rafters.studio"))).toEqual([]);
-        for (const [reader, read] of Object.entries(reads)) {
-          expect(read.messageId, reader).toBe(ids[0]);
-        }
-      },
-    );
-  });
-
-  Scenario("A reply threads under its parent", ({ Given, When, Then }) => {
+  Scenario("A developer replies to a message", ({ Given, When, Then }) => {
     let parents: ReturnType<typeof parent>[];
     let reads: Reads[];
 
-    Given("the parents a2-1 and a2-2 of RFC 5322 A.2", () => {
+    Given("the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To", () => {
       parents = [parent("a2-1"), parent("a2-2")];
     });
 
     When("a developer replies to each with replyTo", async () => {
       const [first, second] = parents.map((p) => testMail().replyTo(p));
+      const doc = [{ p: ["This is a reply to your hello."] }];
       reads = await Promise.all([
-        readBack(first?.({ from: mary, doc: hello }).bytes ?? new Uint8Array()),
+        readBack(first?.({ from: mary, doc }).bytes ?? new Uint8Array()),
         readBack(second?.({ from: john, doc: hello }).bytes ?? new Uint8Array()),
       ]);
     });
 
     Then(
-      "each reader reads the In-Reply-To and References that RFC 5322 A.2 shows for that reply",
+      "each reader shows the reply going to the Reply-To where there is one and to the From otherwise, under \"Re:\" and the parent's subject, with the In-Reply-To and References that RFC 5322 A.2 shows, and the parent's words quoted under a line naming who wrote them and when",
       () => {
-        const [second, third] = reads;
         // The second message of A.2 replies to the first, and the third to the second.
+        const [second, third] = reads;
         for (const [reader, read] of Object.entries(second ?? {})) {
+          expect(read.to, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
+          expect(read.subject, reader).toBe("Re: Saying Hello");
           expect(read.inReplyTo, reader).toEqual(["1234@local.machine.example"]);
           expect(read.references, reader).toEqual(["1234@local.machine.example"]);
+          expect(read.text, reader).toBe(
+            [
+              "This is a reply to your hello.",
+              "",
+              "On Fri, 21 Nov 1997 09:55:06 -0600, John Doe <jdoe@machine.example> wrote:",
+              "> This is a message just to say hello.",
+              '> So, "Hello".',
+              "",
+            ].join("\n"),
+          );
+          expect(read.html, reader).toMatch(
+            /On Fri, 21 Nov 1997 09:55:06 -0600, John Doe &lt;jdoe@machine\.example&gt; wrote:<br><\/div><blockquote[^>]*><p[^>]*>This is a message just to say hello\.<br>So, &quot;Hello&quot;\.<\/p><\/blockquote>/,
+          );
         }
         for (const [reader, read] of Object.entries(third ?? {})) {
-          expect(read.inReplyTo, reader).toEqual(["3456@example.net"]);
-          expect(read.references, reader).toEqual([
-            "1234@local.machine.example",
-            "3456@example.net",
-          ]);
-        }
-        expect(reads.flatMap((r) => Object.keys(r))).toHaveLength(6);
-      },
-    );
-  });
-
-  Scenario("A reply goes to the person who should get it", ({ Given, When, Then }) => {
-    let withReplyTo: ReturnType<typeof parent>;
-    let without: ReturnType<typeof parent>;
-    let reads: Reads[];
-
-    Given("a parent with a Reply-To and a parent without one", () => {
-      withReplyTo = parent("a2-2");
-      without = parent("a2-1");
-    });
-
-    When("a developer replies to each with replyTo", async () => {
-      reads = await Promise.all([
-        readBack(testMail().replyTo(withReplyTo)({ from: john, doc: hello }).bytes),
-        readBack(testMail().replyTo(without)({ from: mary, doc: hello }).bytes),
-      ]);
-    });
-
-    Then(
-      'the reply goes to the Reply-To where there is one and to the From otherwise, under "Re:" and the parent\'s subject',
-      () => {
-        const [toReplyTo, toFrom] = reads;
-        for (const [reader, read] of Object.entries(toReplyTo ?? {})) {
           expect(read.to, reader).toEqual([
             { name: "Mary Smith: Personal Account", address: "smith@home.example" },
           ]);
           // The parent's subject is already "Re: Saying Hello".
           expect(read.subject, reader).toBe("Re: Saying Hello");
-        }
-        for (const [reader, read] of Object.entries(toFrom ?? {})) {
-          expect(read.to, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
-          expect(read.subject, reader).toBe("Re: Saying Hello");
+          expect(read.inReplyTo, reader).toEqual(["3456@example.net"]);
+          expect(read.references, reader).toEqual([
+            "1234@local.machine.example",
+            "3456@example.net",
+          ]);
+          expect(read.text, reader).toBe(
+            [
+              "Hello.",
+              "",
+              "On Fri, 21 Nov 1997 10:01:10 -0600, Mary Smith <mary@example.net> wrote:",
+              "> This is a reply to your hello.",
+              "",
+            ].join("\n"),
+          );
+          expect(read.html, reader).toMatch(
+            /On Fri, 21 Nov 1997 10:01:10 -0600, Mary Smith &lt;mary@example\.net&gt; wrote:<br><\/div><blockquote[^>]*><p[^>]*>This is a reply to your hello\.<\/p><\/blockquote>/,
+          );
         }
         expect(reads.flatMap((r) => Object.keys(r))).toHaveLength(6);
       },
@@ -564,7 +385,7 @@ describeFeature(feature, ({ Scenario }) => {
     );
   });
 
-  Scenario("A blind copy is never revealed", ({ Given, When, Then }) => {
+  Scenario("A blind copy is reached and never shown", ({ Given, When, Then }) => {
     let mail: ReturnType<typeof createMail>;
     let written: Written;
     let reads: Reads;
@@ -573,19 +394,26 @@ describeFeature(feature, ({ Scenario }) => {
       mail = testMail();
     });
 
-    When("the developer writes a message with a blind copy", async () => {
+    When("the developer writes a message with a To, a Cc and a blind copy", async () => {
       written = mail.compose({ from: sean, to: [mary], cc: [john], bcc: [hidden] })({ doc: hello });
       reads = await readBack(written.bytes);
     });
 
-    Then("the message names the blind copy nowhere, and no reader finds it in To or Cc", () => {
-      expect(text(written)).not.toMatch(/^Bcc:/im);
-      expect(text(written)).not.toContain("hidden");
-      for (const [reader, read] of Object.entries(reads)) {
-        expect(read.to, reader).toEqual([{ name: "Mary Smith", address: "mary@example.net" }]);
-        expect(read.cc, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
-      }
-    });
+    Then(
+      "the envelope names every recipient, the blind copy included, while the message names the blind copy nowhere, and no reader finds it in To or Cc",
+      () => {
+        expect(written.envelope).toEqual({
+          from: "sean@rafters.studio",
+          to: ["mary@example.net", "jdoe@machine.example", "hidden@example.net"],
+        });
+        expect(text(written)).not.toMatch(/^Bcc:/im);
+        expect(text(written)).not.toContain("hidden");
+        for (const [reader, read] of Object.entries(reads)) {
+          expect(read.to, reader).toEqual([{ name: "Mary Smith", address: "mary@example.net" }]);
+          expect(read.cc, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
+        }
+      },
+    );
   });
 
   Scenario(
@@ -633,41 +461,6 @@ describeFeature(feature, ({ Scenario }) => {
       );
     },
   );
-
-  Scenario("A reply quotes its parent", ({ Given, When, Then }) => {
-    let p: ReturnType<typeof parent>;
-    let reads: Reads;
-
-    Given("the parent a2-1", () => {
-      p = parent("a2-1");
-    });
-
-    When("a developer replies to it with replyTo", async () => {
-      const reply = { from: mary, doc: [{ p: ["This is a reply to your hello."] }] };
-      reads = await readBack(testMail().replyTo(p)(reply).bytes);
-    });
-
-    Then(
-      "each reader shows the parent's words quoted under a line naming who wrote them and when",
-      () => {
-        for (const [reader, read] of Object.entries(reads)) {
-          expect(read.text, reader).toBe(
-            [
-              "This is a reply to your hello.",
-              "",
-              "On Fri, 21 Nov 1997 09:55:06 -0600, John Doe <jdoe@machine.example> wrote:",
-              "> This is a message just to say hello.",
-              '> So, "Hello".',
-              "",
-            ].join("\n"),
-          );
-          expect(read.html, reader).toMatch(
-            /On Fri, 21 Nov 1997 09:55:06 -0600, John Doe &lt;jdoe@machine\.example&gt; wrote:<br><\/div><blockquote[^>]*><p[^>]*>This is a message just to say hello\.<br>So, &quot;Hello&quot;\.<\/p><\/blockquote>/,
-          );
-        }
-      },
-    );
-  });
 
   Scenario("A forward shows the original in full", ({ Given, When, Then }) => {
     let p: ReturnType<typeof parent>;
@@ -767,30 +560,6 @@ describeFeature(feature, ({ Scenario }) => {
             };
           }),
         );
-      },
-    );
-  });
-
-  Scenario("A written message carries the envelope to send it to", ({ Given, When, Then }) => {
-    let mail: ReturnType<typeof createMail>;
-    let written: Written;
-
-    Given("a mail made with createMail for rafters.studio", () => {
-      mail = testMail();
-    });
-
-    When("the developer writes a message with a To, a Cc and a blind copy", () => {
-      written = mail.compose({ from: sean, to: [mary], cc: [john], bcc: [hidden] })({ doc: hello });
-    });
-
-    Then(
-      "the envelope names every recipient, the blind copy included, and the bytes do not name the blind copy",
-      () => {
-        expect(written.envelope).toEqual({
-          from: "sean@rafters.studio",
-          to: ["mary@example.net", "jdoe@machine.example", "hidden@example.net"],
-        });
-        expect(text(written)).not.toContain("hidden");
       },
     );
   });

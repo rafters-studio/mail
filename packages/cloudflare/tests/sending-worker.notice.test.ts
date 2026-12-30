@@ -52,6 +52,8 @@ afterEach(() => {
 describe("a later bounce", () => {
   test("found by the provider's id on the queue, it tells the sending mailbox and pings it", async () => {
     const w = await sent();
+    // The sending address has since moved; the notice still goes to the mailbox that sent.
+    w.db.exec("UPDATE addresses SET mailbox = 'mbx-other'");
     const log: string[] = [];
     const body = {
       ...BOUNCED,

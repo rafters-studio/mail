@@ -42,6 +42,13 @@ jobs:
       - name: License boundary
         run: node scripts/check-license-boundary.mjs
 
+      - name: Repository rules
+        run: |
+          node scripts/check-bundles.mjs
+          node scripts/check-citations.mjs
+          node scripts/check-timing.mjs
+          node scripts/check-logs.mjs
+
       - name: Core coverage
         run: pnpm --filter @rafters/mail test
 
