@@ -44,10 +44,10 @@ const CALLS = {
   ],
 };
 
-/** A pattern for one listed call, however the formatter has broken its line, and not one in a comment. */
+/** A pattern for one listed call, however the formatter has broken its line, and not one after `//`. */
 function call(argument) {
   const literal = argument.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!/[/*][^\\n]*)console\\.error\\(\\s*${literal}\\s*,?\\s*\\)`);
+  return new RegExp(`(?<!//[^\\n]*)console\\.error\\(\\s*${literal}\\s*,?\\s*\\)`);
 }
 
 const sources = readdirSync(join(ROOT, "packages"), { withFileTypes: true })
@@ -68,7 +68,10 @@ for (const source of sources) {
   let text = readFileSync(source, "utf8");
   for (const argument of CALLS[file] ?? []) {
     const found = call(argument).exec(text);
-    if (found === null) {
+    // In a block comment, when the last one opened before the call is still open there.
+    const commented =
+      found !== null && text.lastIndexOf("/*", found.index) > text.lastIndexOf("*/", found.index);
+    if (found === null || commented) {
       violations.push(`${file}: the listed call console.error(${argument}) is not there`);
       continue;
     }

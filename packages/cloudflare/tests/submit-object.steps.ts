@@ -141,6 +141,8 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
         expect(again).toBe(OK);
         expect(w.handed.map((message) => message.to)).toEqual(to);
         expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
+        const stored = [...w.blobs.keys()].filter((key) => key.startsWith(`${MAILBOX}/Sent/`));
+        expect(stored).toHaveLength(1);
         // The retry's notice names the same failures, so it is the same message in the mailbox.
         expect(await w.uids(MAILBOX)).toBe(1);
         for (const notice of notices(w)) {

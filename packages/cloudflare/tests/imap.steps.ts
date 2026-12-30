@@ -164,6 +164,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect((await messageIds(idler)).toSorted()).toEqual(ids);
         // Read before the second app selects, which would register it again.
         expect([...w.mailboxState.mem.sql.exec("SELECT name FROM sessions")]).toHaveLength(2);
+        expect([idler, second].map((c) => c.server.closes)).toEqual([[], []]);
         expect(await say(second, "b SELECT INBOX\r\n")).toContain("* 4 EXISTS");
         expect((await messageIds(second)).toSorted()).toEqual(ids);
         expect(
