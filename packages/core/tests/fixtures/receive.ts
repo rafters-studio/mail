@@ -13,7 +13,6 @@ import {
   type Verdict,
 } from "../../src/receive/index.ts";
 import { digest } from "../../src/receive/digest.ts";
-import type { Random } from "../../src/message/index.ts";
 import { createRandom, now } from "../env.ts";
 import goldens from "./receive.json" with { type: "json" };
 
@@ -123,12 +122,12 @@ const CASES = {
 } satisfies Record<keyof typeof goldens, Case>;
 
 /** One case run as the reference runs it: the seed, the counter random, receivedAt fixed, via "toy". */
-export async function runCase(name: keyof typeof goldens, random: Random | null = createRandom()) {
+async function runCase(name: keyof typeof goldens) {
   const store = memoryStore();
   const receive = createReceiver({
     directory: seedDirectory(),
     ...store.ports,
-    ...(random === null ? {} : { random }),
+    random: createRandom(),
   });
   const verdicts: Verdict[] = [];
   for (const d of CASES[name]) {

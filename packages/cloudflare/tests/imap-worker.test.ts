@@ -1,9 +1,7 @@
-// The Worker in front of the session objects: the order of its refusals, with a namespace that records
-// what reached it.
+// The Worker in front of the session objects: a secret that is not set lets nobody in, with a
+// namespace that records what reached it.
 import { expect, test } from "vite-plus/test";
 import { imapWorker, type NamespaceOf, type SessionStub } from "../src/index.ts";
-
-const SECRET = "bridge-secret";
 
 /** A namespace answering 200 from a new object, recording each id it made. */
 function sessions() {
@@ -26,18 +24,6 @@ function sessions() {
 
 const request = (path: string, headers: Record<string, string> = {}) =>
   new Request(`https://mail.example${path}`, { headers });
-const good = { authorization: `Bearer ${SECRET}` };
-const upgrade = { upgrade: "WebSocket" };
-
-test("another path is 404 before the secret is read, and a request with no upgrade is 426 after it", async () => {
-  const { ns, made } = sessions();
-  const env = { IMAP_SESSION: ns, BRIDGE_SECRET: SECRET };
-  const { fetch } = imapWorker();
-  expect((await fetch(request("/other", { ...good, ...upgrade }), env)).status).toBe(404);
-  expect((await fetch(request("/imap", good), env)).status).toBe(426);
-  expect((await fetch(request("/imap", { ...good, upgrade: "h2c" }), env)).status).toBe(426);
-  expect(made).toEqual([]);
-});
 
 test("an unset or empty secret authorizes nothing, not even Bearer undefined", async () => {
   const { ns, made } = sessions();

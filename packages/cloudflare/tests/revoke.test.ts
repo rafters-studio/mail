@@ -1,21 +1,13 @@
-// Revocation's logic (research 01a1a4c4): the rules of revoke, of a session ending and of telling that
+// Revocation's logic (research 01a1a4c4): the rules of revoke, and of a registration that fails, that
 // the scenarios in tests/workerd/revoke.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { readState } from "../src/imap-objects.ts";
-import { clock } from "./clock.ts";
 import { box, gate, UpgradeResponse, USER, world } from "./imap-world.ts";
 import { submitWorld } from "./submit-world.ts";
 
 const LOGIN = 'a LOGIN sean@rafters.studio "correct horse"\r\n';
-const T = Date.parse("2026-11-02T12:00:00.000Z");
-const NONE = { told: 0, closed: 0, failed: 0 };
 
 const names = (rows: Iterable<Record<string, unknown>>) => [...rows].map((row) => row["name"]);
-/** The names a world's mailbox holds in one table. */
-const registered = (
-  w: Pick<ReturnType<typeof world>, "mailboxState">,
-  table: "sessions" | "submit_sessions",
-) => names(w.mailboxState.mem.sql.exec(`SELECT name FROM ${table} ORDER BY name`));
 /** The lines logged as errors. */
 const logged = () => vi.mocked(console.error).mock.calls.map((line) => line.join(" "));
 
@@ -24,25 +16,11 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
-  clock.reset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("revoke", () => {
-  it("counts a name with no socket as told, not as failed, and forgets it", async () => {
-    const b = box(
-      async () => true,
-      async () => 0,
-    );
-    await b.object.register("imap-one");
-    await b.object.registerSubmission("submit-one");
-
-    expect(await b.object.revoke()).toEqual({ told: 2, closed: 0, failed: 0 });
-    expect(b.rows("SELECT name FROM sessions")).toEqual([]);
-    expect(b.rows("SELECT name FROM submit_sessions")).toEqual([]);
-  });
-
   it("closes IMAP sessions in a Worker with no submission binding, and keeps the submission name as failed", async () => {
     const b = box(
       async () => true,
@@ -57,34 +35,6 @@ describe("revoke", () => {
       ["imap mailbox: revoking submit-one failed: Error"],
     );
     expect(names(b.rows("SELECT name FROM submit_sessions"))).toEqual(["submit-one"]);
-  });
-
-  it("reaches no connection that has not logged in, and no session it has already closed", async () => {
-    const empty = world();
-    const full = world();
-    const fresh = [await empty.connect(), await full.connect()];
-    const loggedIn = await full.connect();
-    await loggedIn.frame(LOGIN);
-    const before = fresh.map((client) => client.server.text().length);
-
-    expect(await empty.mailbox().revoke()).toEqual(NONE);
-    expect(await full.mailbox().revoke()).toEqual({ told: 1, closed: 1, failed: 0 });
-    expect(registered(full, "sessions")).toEqual([]);
-    expect(await full.mailbox().revoke()).toEqual(NONE);
-    expect(fresh.map((client) => client.server.text().length)).toEqual(before);
-    expect(fresh.map((client) => client.server.closes)).toEqual([[], []]);
-  });
-
-  it("clears the hold timer of a session partway through a message", async () => {
-    const w = submitWorld();
-    const cleared = vi.spyOn(globalThis, "clearInterval");
-    const client = await w.inData();
-    await client.frame(`From: ${USER}\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\npart\r\n`);
-    cleared.mockClear();
-
-    await client.conn.object.revoked();
-
-    expect(cleared).toHaveBeenCalledTimes(1);
   });
 
   it("does not recall a message already handed to the binding", async () => {
@@ -140,56 +90,5 @@ describe("a registration that fails", () => {
     expect(client.server.text()).not.toContain("235");
     expect(client.server.closes).toEqual([1011]);
     expect(readState(client.state.mem.sql).size).toBe(0);
-  });
-});
-
-describe("a submission session that ends", () => {
-  const ending = async () => {
-    const w = submitWorld();
-    const client = await w.loggedIn();
-    expect(registered(w, "submit_sessions")).toEqual(["submit"]);
-    return { w, client };
-  };
-
-  it.each(["quit", "close", "idle"] as const)("forgets its name: %s", async (way) => {
-    clock.set(T);
-    const { w, client } = await ending();
-
-    if (way === "quit") await client.frame("QUIT\r\n");
-    if (way === "close") await client.conn.object.webSocketClose(client.server.socket);
-    if (way === "idle") {
-      clock.set(T + 300_000);
-      await client.fire();
-    }
-
-    expect(registered(w, "submit_sessions")).toEqual([]);
-    expect(client.own).toContain("deleteAll");
-  });
-
-  it("logs a forget that rejects, and still deletes its state", async () => {
-    const { w, client } = await ending();
-    w.swap.mailbox = { forgetSubmission: () => Promise.reject(new Error("refused")) };
-
-    await client.conn.object.webSocketClose(client.server.socket);
-
-    expect(logged()).toEqual(["submit session: forget failed: Error"]);
-    expect(client.own).toContain("deleteAll");
-    expect(readState(client.state.mem.sql).size).toBe(0);
-  });
-});
-
-describe("telling", () => {
-  it("reaches IMAP sessions alone, never a submission name through the IMAP namespace", async () => {
-    const b = box();
-    await b.object.register("imap-one");
-    await b.object.registerSubmission("submit-one");
-    const ids = vi.spyOn(b.env.IMAP_SESSION, "idFromString");
-
-    await b.object.setFlags(1, "replace", ["\\Seen"]);
-    await b.state.settled();
-
-    expect(b.told).toEqual(["imap-one"]);
-    expect(ids.mock.calls).toEqual([["imap-one"]]);
-    expect(b.rows("SELECT v FROM meta WHERE k = 'tell-owed'")).toEqual([]);
   });
 });

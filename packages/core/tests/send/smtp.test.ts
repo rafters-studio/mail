@@ -1,11 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
-import { stuff, submit, type Connection } from "../../src/send/index.ts";
+import { submit, type Connection } from "../../src/send/index.ts";
 import { expire, heldDeadline, pending } from "../deadline.ts";
 import {
   clientOf,
   golden,
   GOLDENS,
-  octets,
   outgoing,
   scriptedConnection,
   SETTINGS,
@@ -62,29 +61,6 @@ describe("submit", () => {
     expect(client()).not.toContain("AUTH");
   });
 
-  test("AUTH PLAIN is recognised in any case", async () => {
-    const steps = [
-      { server: "220 mx\r\n", client: "EHLO client.example\r\n" },
-      {
-        server: "250-mx\r\n250 auth login plain\r\n",
-        client: "AUTH PLAIN AHVzZXIAcGFzc3dvcmQ=\r\n",
-      },
-      { server: "535 no\r\n", client: "QUIT\r\n" },
-      { server: "221 bye\r\n" },
-    ];
-    const { conn, client } = scriptedConnection(steps);
-    await submit(conn, SETTINGS, outgoing([A]));
-    expect(client()).toBe(clientOf(steps));
-  });
-
-  test("the credential is NUL, user, NUL, password as UTF-8, then base64", async () => {
-    const { conn, client } = scriptedConnection(golden("auth-refused").steps);
-    const login = { user: "user", password: "p€ss" };
-    await submit(conn, { ...SETTINGS, login }, outgoing([A]));
-    const argument = /AUTH PLAIN (\S+)\r\n/.exec(client())?.[1] ?? "";
-    expect(Buffer.from(argument, "base64").toString("utf8")).toBe("\0user\0p€ss");
-  });
-
   test("a login is sent only when its AUTH line fits in 512 octets", async () => {
     // 372 octets of credential are 496 of base64, a line of 509; the next size up is 513.
     const sized = (size: number) => ({ user: "u", password: "p".repeat(size - 3) });
@@ -104,25 +80,6 @@ describe("submit", () => {
       },
     ]);
     expect(over.client()).not.toContain("AUTH");
-  });
-
-  test("a line that is no reply counts as a closed connection", async () => {
-    const { conn, client } = scriptedConnection([{ server: "2500 x\r\n" }]);
-    expect((await submit(conn, SETTINGS, outgoing([A])))[0]).toMatchObject({
-      stage: "greeting",
-      code: null,
-      text: "connection closed",
-    });
-    expect(client()).toBe("");
-  });
-
-  test("a reply's code is its last line's", async () => {
-    const { conn } = scriptedConnection(ehloSteps("250-one\r\n550 two\r\n"));
-    expect((await submit(conn, SETTINGS, outgoing([A])))[0]).toMatchObject({
-      stage: "ehlo",
-      code: 550,
-      text: "one\ntwo",
-    });
   });
 
   test.each(["write", "line"] as const)(
@@ -196,17 +153,5 @@ describe("submit", () => {
     expect(pending("close")).toEqual([{ ms: 60_000, reason: "quit wait" }]);
     expire("close");
     expect(await running).toEqual(golden("accepted").outcomes);
-  });
-});
-
-describe("stuff", () => {
-  test.each([
-    [".a\r\n", "..a\r\n.\r\n"],
-    ["a\r\n.b\r\n", "a\r\n..b\r\n.\r\n"],
-    ["a.b\r\n", "a.b\r\n.\r\n"],
-    ["a\n.b\r\n", "a\n.b\r\n.\r\n"],
-    ["", ".\r\n"],
-  ])("%j becomes %j", (input, expected) => {
-    expect(Buffer.from(stuff(octets(input))).toString("latin1")).toBe(expected);
   });
 });

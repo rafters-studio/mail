@@ -25,10 +25,10 @@ Feature: A developer reads and writes mail with the library
     Then each reader shows the reply going to the Reply-To where there is one and to the From otherwise, under "Re:" and the parent's subject, with the In-Reply-To and References that RFC 5322 A.2 shows, and the parent's words quoted under a line naming who wrote them and when
 
   @criterion-11
-  Scenario: A reply to all copies everyone once
+  Scenario: A reply to all copies everyone once, and a plain reply copies nobody
     Given a parent with several recipients, one of them named twice and one of them the person replying
-    When that person replies to all with replyTo
-    Then the reply goes to the sender and copies every other recipient once, and never the person replying
+    When that person replies to all with replyTo, and then to the sender alone
+    Then the first goes to the sender and copies every other recipient once, and never the person replying, and the second goes to the sender alone
 
   @criterion-12
   Scenario: A blind copy is reached and never shown

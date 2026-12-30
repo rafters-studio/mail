@@ -20,20 +20,6 @@ const post = (path = "/webhooks/resend", method = "POST") =>
   new Request(`https://mail.example${path}`, { method });
 
 describe("sendingWorker", () => {
-  test("its export has fetch and queue and no email, so Email Routing never lists it", () => {
-    expect(Object.keys(sendingWorker({})).sort()).toEqual(["fetch", "queue"]);
-  });
-
-  test.each([
-    ["a key not registered", post("/webhooks/other")],
-    ["the key constructor", post("/webhooks/constructor")],
-    ["a GET", post("/webhooks/resend", "GET")],
-    ["another path", post("/resend")],
-  ])("%s is 404", async (_what, request) => {
-    const worker = sendingWorker({ resend: async () => [EVENT] });
-    expect((await worker.fetch(request, { MAIL_DB: sendingDb().d1 })).status).toBe(404);
-  });
-
   test("a handler that throws makes fetch throw, so the provider retries", async () => {
     const worker = sendingWorker({
       resend: async () => {

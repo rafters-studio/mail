@@ -118,9 +118,8 @@ export async function dial(port: number): Promise<Connection> {
 export type Row = { state: "unknown" | "accepted" | "refused"; final?: boolean };
 
 /** A Sends holding its rows in a Map, with claim's rule from the form. */
-export function memorySends(
-  rows = new Map<string, Row>(),
-): Sends & { rows: Map<string, Row>; claims: number } {
+export function memorySends(): Sends & { rows: Map<string, Row>; claims: number } {
+  const rows = new Map<string, Row>();
   const log = {
     rows,
     claims: 0,

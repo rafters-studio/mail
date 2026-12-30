@@ -1,7 +1,6 @@
 // Erasing's logic (FR-MAIL-053): the rules of the batch, the alarm and the sweep that the scenarios in
 // imap.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { r2Blobs } from "../src/r2.ts";
 import { clock } from "./clock.ts";
 import { box, idAt, mail, MAILBOX } from "./imap-world.ts";
 
@@ -147,16 +146,6 @@ describe("a batch", () => {
     },
   );
 
-  test("names at most 500 messages, a full one setting the next alarm at once", async () => {
-    const b = await filled(501);
-    clock.set(DUE + 501);
-    await b.object.alarm();
-    expect(erased(b)).toBe(500);
-    expect(b.state.alarm.at).toBe(DUE + 502);
-    await b.object.alarm();
-    expect([erased(b), deliveries(b), b.blobs.size]).toEqual([501, 0, 0]);
-  });
-
   test("an object a live message still names is not deleted", async () => {
     const b = await filled(2, 1);
     b.state.mem.sql.exec("UPDATE messages SET blob = ?", `blob/${idAt(T + 1, 1)}`);
@@ -166,16 +155,6 @@ describe("a batch", () => {
     expect(b.blobs.has(`blob/${idAt(T + 1, 1)}`)).toBe(true);
     expect(await b.object.bytes(1)).toBeNull();
     expect(await b.object.bytes(2)).not.toBeNull();
-  });
-
-  test("the blob store gives R2 at most 1,000 keys a call", async () => {
-    const sizes: number[] = [];
-    const blobs = r2Blobs({
-      put: async () => {},
-      delete: async (keys) => void sizes.push([keys].flat().length),
-    });
-    await blobs.erase(Array.from({ length: 2500 }, (_, i) => `key-${i}`));
-    expect(sizes).toEqual([1000, 1000, 500]);
   });
 });
 

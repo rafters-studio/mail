@@ -1,21 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
-import { domainSchema, findMailbox, recipient } from "../../src/receive/index.ts";
+import { findMailbox, recipient } from "../../src/receive/index.ts";
 import { memoryDirectory, seedDirectory } from "../fixtures/receive.ts";
 
 const find = (address: string) => findMailbox(seedDirectory())(recipient(address));
 
 describe("findMailbox", () => {
-  test.each([
-    "nobody@rafters.studio",
-    "sean@elsewhere.org",
-    "sean@rafters.studio:25",
-    "@xn--exempl-gva.fr",
-    "+tag@xn--exempl-gva.fr",
-    "postmaster",
-  ])("%s finds nothing", async (address) => {
-    expect(await find(address)).toBeNull();
-  });
-
   test("a switched-off address is found switched off, however it is written", async () => {
     expect(await find("quiet.otter.4821@rafters.studio")).toEqual({
       mailbox: "mbx-sean",
@@ -33,10 +22,4 @@ describe("findMailbox", () => {
       enabled: false,
     });
   });
-});
-
-test("a domain cannot be written without a postmaster", () => {
-  const row = { name: "rafters.studio", catchAll: null, masking: false };
-  expect(domainSchema.safeParse(row).success).toBe(false);
-  expect(domainSchema.safeParse({ ...row, postmaster: "mbx-ops" }).success).toBe(true);
 });

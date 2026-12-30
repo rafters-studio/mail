@@ -6,7 +6,6 @@ import {
   type Outgoing,
   type Transport,
 } from "../../src/send/index.ts";
-import { CASE_NAMES, writeCase } from "../cases.ts";
 import {
   FROM,
   memorySends,
@@ -20,7 +19,6 @@ import {
 
 const A = "a@example.net";
 const B = "b@example.org";
-const C = "c@example.com";
 
 /** A transport answering accepted, recording what it was given. */
 function acceptingTransport() {
@@ -65,50 +63,6 @@ describe("createSender", () => {
     expect(claimedAt).toEqual([at, at]);
   });
 
-  test("outcomes are settled in the order the transport gave them", async () => {
-    const sends = memorySends();
-    const settled: string[] = [];
-    const settle = sends.settle;
-    sends.settle = (messageId, outcome, at) => {
-      settled.push(outcome.recipient);
-      return settle(messageId, outcome, at);
-    };
-    const { transport } = acceptingTransport();
-    await createSender({ transport, sends })(writtenOf(octets(MESSAGE), FROM, [B, A, C]));
-    expect(settled).toEqual([B, A, C]);
-  });
-
-  test("a transport that throws makes send throw, and leaves every row unknown", async () => {
-    const sends = memorySends();
-    const transport: Transport = {
-      name: "fake",
-      send: async () => {
-        throw new Error("transport failed");
-      },
-    };
-    const send = createSender({ transport, sends });
-    await expect(send(writtenOf(octets(MESSAGE), FROM, [A, B]))).rejects.toThrow(
-      "transport failed",
-    );
-    expect([...sends.rows.values()]).toEqual([{ state: "unknown" }, { state: "unknown" }]);
-  });
-
-  test("with every recipient already answered, the transport is not called", async () => {
-    const sends = memorySends(
-      new Map<string, Row>([
-        [C, { state: "refused", final: true }],
-        [A, { state: "accepted" }],
-        [B, { state: "unknown" }],
-      ]),
-    );
-    const { transport, seen } = acceptingTransport();
-    const sent = await createSender({ transport, sends })(
-      writtenOf(octets(MESSAGE), FROM, [A, B, C]),
-    );
-    expect(seen).toEqual([]);
-    expect(sent).toMatchObject({ provider: "fake", outcomes: [], held: [A, B, C] });
-  });
-
   test.each([
     ["a byte of 0x80", writtenOf(Uint8Array.of(0x41, 0x80, 0x0d, 0x0a), FROM, [A])],
     ["a bare CR", writtenOf(octets("a\rb\r\n"), FROM, [A])],
@@ -124,13 +78,6 @@ describe("createSender", () => {
     await expect(createSender({ transport, sends })(written)).rejects.toThrow(TypeError);
     expect(sends.claims).toBe(0);
     expect(seen).toEqual([]);
-  });
-
-  test.each(CASE_NAMES)("the writer's %s passes the checks", async (name) => {
-    const written = writeCase(name);
-    const { transport } = acceptingTransport();
-    const sent = await createSender({ transport, sends: memorySends() })(written);
-    expect(sent.outcomes).toHaveLength(written.envelope.to.length);
   });
 });
 

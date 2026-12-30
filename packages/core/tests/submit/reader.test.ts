@@ -35,11 +35,6 @@ describe("messageReader", () => {
     return { end, kept: binary(reader.bytes()), size: reader.size() };
   };
 
-  test("only CRLF, dot, CRLF ends a message, and what follows is left unread", () => {
-    expect(read("a\r\n.\r\nNOOP\r\n")).toEqual({ end: 6, kept: "a\r\n", size: 3 });
-    expect(read(".\r\n")).toEqual({ end: 3, kept: "", size: 0 });
-  });
-
   test.each(["\n.\n", "\n.\r\n", "\r\n.\n", "\r.\r", "\r.\r\n", "\r\n.\rx"])(
     "%j does not end a message, so what follows it is still the message",
     (smuggled) => {
@@ -48,10 +43,6 @@ describe("messageReader", () => {
       expect(kept).toContain("MAIL FROM:<x@y.z>\r\n");
     },
   );
-
-  test("the leading period of any other line is undone", () => {
-    expect(read("..two\r\n.lead\r\n.\r\n").kept).toBe(".two\r\nlead\r\n");
-  });
 
   test("past maxSize the bytes are counted and not kept, and the message is still read to its end", () => {
     expect(read("abcdef\r\n.\r\n", 4)).toEqual({ end: 11, kept: "abcd", size: 8 });

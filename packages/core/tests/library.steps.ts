@@ -349,41 +349,50 @@ describeFeature(feature, ({ Scenario }) => {
     );
   });
 
-  Scenario("A reply to all copies everyone once", ({ Given, When, Then }) => {
-    const ann = { name: "Ann", addr: { local: "ann", domain: "example.org" } };
-    const bob = { addr: { local: "bob", domain: "example.org" } };
-    let p: Parameters<ReturnType<typeof createMail>["replyTo"]>[0];
-    let reads: Reads;
+  Scenario(
+    "A reply to all copies everyone once, and a plain reply copies nobody",
+    ({ Given, When, Then }) => {
+      const ann = { name: "Ann", addr: { local: "ann", domain: "example.org" } };
+      const bob = { addr: { local: "bob", domain: "example.org" } };
+      let p: Parameters<ReturnType<typeof createMail>["replyTo"]>[0];
+      let reads: Reads;
+      let plain: Written;
 
-    Given(
-      "a parent with several recipients, one of them named twice and one of them the person replying",
-      () => {
-        p = {
-          from: [john],
-          to: [mary, ann, bob],
-          cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }],
-          doc: hello,
-        };
-      },
-    );
+      Given(
+        "a parent with several recipients, one of them named twice and one of them the person replying",
+        () => {
+          p = {
+            from: [john],
+            to: [mary, ann, bob],
+            cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }],
+            doc: hello,
+          };
+        },
+      );
 
-    When("that person replies to all with replyTo", async () => {
-      reads = await readBack(testMail().replyTo(p)({ from: mary, all: true, doc: hello }).bytes);
-    });
+      When("that person replies to all with replyTo, and then to the sender alone", async () => {
+        const reply = testMail().replyTo(p);
+        reads = await readBack(reply({ from: mary, all: true, doc: hello }).bytes);
+        plain = reply({ from: mary, doc: hello });
+      });
 
-    Then(
-      "the reply goes to the sender and copies every other recipient once, and never the person replying",
-      () => {
-        for (const [reader, read] of Object.entries(reads)) {
-          expect(read.to, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
-          expect(read.cc, reader).toEqual([
-            { name: "Ann", address: "ann@example.org" },
-            { name: "", address: "bob@example.org" },
-          ]);
-        }
-      },
-    );
-  });
+      Then(
+        "the first goes to the sender and copies every other recipient once, and never the person replying, and the second goes to the sender alone",
+        () => {
+          for (const [reader, read] of Object.entries(reads)) {
+            expect(read.to, reader).toEqual([
+              { name: "John Doe", address: "jdoe@machine.example" },
+            ]);
+            expect(read.cc, reader).toEqual([
+              { name: "Ann", address: "ann@example.org" },
+              { name: "", address: "bob@example.org" },
+            ]);
+          }
+          expect(plain.envelope.to).toEqual(["jdoe@machine.example"]);
+        },
+      );
+    },
+  );
 
   Scenario("A blind copy is reached and never shown", ({ Given, When, Then }) => {
     let mail: ReturnType<typeof createMail>;

@@ -143,7 +143,6 @@ function inlineLinks(inlines: readonly Inline[], at: PropertyKey[]): [string, Pr
     if (typeof inline === "string" || "br" in inline) return [];
     if ("a" in inline) return [[inline.href, [...at, i, "href"]]];
     if ("em" in inline) return inlineLinks(inline.em, [...at, i, "em"]);
-    /* v8 ignore next */
     if (!("strong" in inline)) return never(inline);
     return inlineLinks(inline.strong, [...at, i, "strong"]);
   });
@@ -155,7 +154,6 @@ function blockLinks(blocks: readonly Block[], at: PropertyKey[]): [string, Prope
     if ("p" in block) return inlineLinks(block.p, [...at, i, "p"]);
     if ("ul" in block) return block.ul.flatMap((item, j) => inlineLinks(item, [...at, i, "ul", j]));
     if ("quote" in block) return blockLinks(block.quote.blocks, [...at, i, "quote", "blocks"]);
-    /* v8 ignore next */
     if (!("forward" in block)) return never(block);
     return blockLinks(block.forward.blocks, [...at, i, "forward", "blocks"]);
   });

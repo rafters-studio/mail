@@ -1,6 +1,5 @@
 // Resend's documented webhook examples (resend.com/docs/dashboard/webhooks/event-types), and Svix's signature.
 import { describe, expect, test } from "vite-plus/test";
-import { ZodError } from "zod";
 import { fromResend, verifyWebhook } from "../src/index.ts";
 
 const KEY = new TextEncoder().encode("the webhook's secret key");
@@ -36,8 +35,17 @@ const input = (signature: string | null) => ({
 
 describe("verifyWebhook", () => {
   test("a good signature passes, alone or later in the list", async () => {
-    expect(await verifyWebhook(input(GOOD))).toBe(true);
-    expect(await verifyWebhook(input(`v1,AAAA ${GOOD}`))).toBe(true);
+    // Svix's own example, from its libraries' tests (svix/svix-webhooks, 2026-12-30).
+    const signature = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=";
+    const example = {
+      secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      id: "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      timestamp: "1614265330",
+      body: '{"test": 2432232314}',
+      now: new Date(1_614_265_330_000),
+    };
+    expect(await verifyWebhook({ ...example, signature })).toBe(true);
+    expect(await verifyWebhook({ ...example, signature: `v1,AAAA ${signature}` })).toBe(true);
   });
 
   test.each([
@@ -113,19 +121,6 @@ describe("fromResend", () => {
     ]);
   });
 
-  test("a bounce that is not permanent joins its diagnostics", () => {
-    const bounce = {
-      type: "Transient",
-      subType: "General",
-      message: "soft",
-      diagnosticCode: ["smtp; 550 no", "x-unix; 2"],
-    };
-    expect(fromResend("msg_1", { ...bounced, data: { ...data, bounce } })[0]).toMatchObject({
-      permanent: false,
-      detail: "General: soft (smtp; 550 no; x-unix; 2)",
-    });
-  });
-
   test("the documented failed and suppressed events are failed, each with its reason", () => {
     expect(fromResend("msg_1", failed)[0]).toMatchObject({
       kind: "failed",
@@ -136,34 +131,6 @@ describe("fromResend", () => {
       kind: "failed",
       detail: `OnAccountSuppressionList: ${SUPPRESSED_MESSAGE}`,
     });
-  });
-
-  test.each([
-    ["email.delivered", "delivered"],
-    ["email.delivery_delayed", "delayed"],
-    ["email.complained", "complained"],
-  ])("%s is %s, with no detail and no Message-ID when none is given", (type, kind) => {
-    const { message_id: _none, ...noMessageId } = data;
-    expect(fromResend("msg_1", { type, created_at: CREATED, data: noMessageId })[0]).toMatchObject({
-      kind,
-      detail: null,
-      messageId: null,
-      permanent: null,
-    });
-  });
-
-  test.each([
-    { created_at: CREATED, data, type: "email.opened" },
-    { created_at: CREATED, data, type: "email.sent" },
-    { type: "contact.created", data: { id: "c1" } },
-    { created_at: CREATED, data, type: "constructor" },
-  ])("the untracked type $type gives nothing", (body) => {
-    expect(fromResend("msg_1", body)).toEqual([]);
-  });
-
-  test("a tracked event with no recipients throws a ZodError", () => {
-    const { to: _none, ...noTo } = bounced.data;
-    expect(() => fromResend("msg_1", { ...bounced, data: noTo })).toThrow(ZodError);
   });
 
   test("one event per listed recipient, each under the svix-id", () => {

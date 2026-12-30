@@ -26,16 +26,4 @@ describe("socketConnection", () => {
     expect(closed()).toBe(1);
     expect(asked).toEqual([[ADDRESS, { secureTransport: "on", allowHalfOpen: false }]]);
   });
-
-  test("a socket that fails to open rejects", async () => {
-    const { connect } = fake(Promise.reject(new Error("no")));
-    await expect(socketConnection(connect, ADDRESS)).rejects.toThrow("no");
-  });
-
-  test("a socket that never opens rejects once timeoutMs has passed", async () => {
-    const { connect } = fake(new Promise(() => {}));
-    await expect(socketConnection(connect, ADDRESS, { timeoutMs: 5 })).rejects.toThrow(
-      "socket not open within 5 ms",
-    );
-  });
 });

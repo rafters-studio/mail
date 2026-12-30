@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { canonicalLocal, domainName, recipient } from "../../src/receive/index.ts";
+import { domainName, recipient } from "../../src/receive/index.ts";
 
 describe("recipient", () => {
   test.each([
@@ -16,17 +16,6 @@ describe("recipient", () => {
     ["sean@rafters.studio:25", { local: "sean", tag: null, domain: null }],
   ])("%s", (address, expected) => {
     expect(recipient(address)).toEqual(expected);
-  });
-});
-
-describe("canonicalLocal", () => {
-  test.each([
-    ["Sean", "sean"],
-    ["S.e.a.n", "sean"],
-    ["se.an+Lists.2026", "sean+lists.2026"],
-    ['"A.B+c"', '"a.b+c"'],
-  ])("%s is %s", (text, expected) => {
-    expect(canonicalLocal(text)).toBe(expected);
   });
 });
 

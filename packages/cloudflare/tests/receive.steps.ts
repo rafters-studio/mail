@@ -99,27 +99,39 @@ describeFeature(feature, ({ Scenario }) => {
     },
   );
 
-  Scenario("Mail for no one is refused", ({ Given, When, Then }) => {
-    let world: World;
-    let rejects: string[];
+  Scenario(
+    "Mail for an address nobody has goes to the domain's catch-all, or is refused",
+    ({ Given, When, Then }) => {
+      let world: World;
+      let rejects: string[][];
 
-    Given("the receiving Worker with the seed directory, where the domain has no catch-all", () => {
-      world = receivingDb();
-    });
+      Given(
+        "the receiving Worker with the seed directory, where one domain has a catch-all and another has none",
+        () => {
+          world = receivingDb();
+        },
+      );
 
-    When(
-      "Cloudflare Email Routing hands it a message for an address the directory does not hold",
-      async () => {
-        rejects = await hand(world.env, MARY, "nobody@rafters.studio");
-      },
-    );
+      When(
+        "Cloudflare Email Routing hands it a message for an address the directory does not hold, at each",
+        async () => {
+          rejects = [
+            await hand(world.env, MARY, "nobody@xn--exempl-gva.fr"),
+            await hand(world.env, MARY, "nobody@rafters.studio"),
+          ];
+        },
+      );
 
-    Then('the Worker refuses it with "No such user here", and nothing is kept', () => {
-      expect(rejects).toEqual(["No such user here"]);
-      expect(kept(world)).toEqual([]);
-      expect(world.blobs.size).toBe(0);
-    });
-  });
+      Then(
+        'the catch-all\'s mailbox holds the first, and the second is refused with "No such user here" and not kept',
+        () => {
+          expect(rejects).toEqual([[], ["No such user here"]]);
+          expect(kept(world)).toEqual([["mbx-sean", PLAIN]]);
+          expect(world.blobs.size).toBe(1);
+        },
+      );
+    },
+  );
 
   Scenario(
     "An operator writing the directory by SQL cannot break its rules",

@@ -14,9 +14,9 @@ Feature: A person sends mail from a mail app
 
   @criterion-11
   Scenario: A retry is answered from the send log
-    Given a message already sent once, its recipients held as accepted, refused for good and unknown
-    When the mail app sends the same bytes again
-    Then each recipient is answered from what the send log holds, none already reached is sent to, and their Sent holds one copy
+    Given a message already sent once, its recipients held as accepted, refused for good, refused for now and unknown
+    When the mail app sends the same bytes again, and then once more
+    Then only the one refused for now is sent to again, the others are answered from what the send log holds, their Sent holds one copy, and each new set of failures is told once
 
   @criterion-13
   Scenario: A mail app sends a message, pausing partway through

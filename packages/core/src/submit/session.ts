@@ -67,7 +67,7 @@ function failure(outcome: Outcome): { recipient: string; text: string }[] {
   if (outcome.kind === "unknown") {
     return [{ recipient, text: `may not have gone: ${providerText(outcome.detail)}` }];
   }
-  /* v8 ignore next */ if (outcome.kind !== "refused") return never(outcome);
+  if (outcome.kind !== "refused") return never(outcome);
   return outcome.text === STILL_SENDING ? [] : [{ recipient, text: providerText(outcome.text) }];
 }
 

@@ -2,7 +2,7 @@ Feature: A mail app reads mail over IMAP
 
   @criterion-1
   Scenario: A mail app works through a whole session, however its bytes arrive
-    Given mail's IMAP session, and the client steps of the transcript, headers and vanish goldens
+    Given mail's IMAP session, and the client steps of the transcript, headers, vanish and renumbered goldens
     When a mail app logs in, lists and opens mailboxes, reads, flags, searches and deletes messages and waits for new mail, sending each step once whole and once one byte at a time
     Then every response equals the golden, byte for byte
 

@@ -27,9 +27,3 @@ test("the template's one-line HTML is written as its golden, in lines of at most
   expect(message).toBe(GOLDEN);
   expectWithin78(message);
 });
-
-test("a template renders the same on any day", async () => {
-  const later = await render({ ...PROPS, now: () => new Date("2031-06-15T12:00:00Z") });
-  expect(later).toEqual(await render(PROPS));
-  expect(later.html).toContain("© 2026");
-});

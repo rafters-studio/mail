@@ -29,12 +29,14 @@ async function send(client: Client, to: string[]): Promise<string> {
   return client.text(before);
 }
 
-/** A world whose provider answers by the recipient's name: refused for good, no answer, or accepted. */
+/** A world whose provider answers by the recipient's name: refused for good or the first time, no answer, or accepted. */
 function named(): World {
   const w = submitWorld();
   w.email.answer = (to) => {
     if (to.startsWith("refused@")) return { code: "E_RECIPIENT_SUPPRESSED", message: "no" };
     if (to.startsWith("lost@")) return new Error("connection lost");
+    if (to.startsWith("later@") && w.handed.filter((message) => message.to === to).length === 1)
+      return { code: "E_RATE_LIMIT_EXCEEDED", message: "later" };
     return { messageId: `cf-${to}` };
   };
   return w;
@@ -116,12 +118,12 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
   });
 
   Scenario("A retry is answered from the send log", ({ Given, When, Then }) => {
-    const to = ["lost@x.example", "a@x.example", "refused@x.example"];
+    const to = ["lost@x.example", "a@x.example", "refused@x.example", "later@x.example"];
     let w: World;
-    let again: string;
+    let again: string[];
 
     Given(
-      "a message already sent once, its recipients held as accepted, refused for good and unknown",
+      "a message already sent once, its recipients held as accepted, refused for good, refused for now and unknown",
       async () => {
         clock.set(T);
         w = named();
@@ -131,20 +133,21 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       },
     );
 
-    When("the mail app sends the same bytes again", async () => {
-      again = await send(await w.loggedIn(), to);
+    When("the mail app sends the same bytes again, and then once more", async () => {
+      again = [await send(await w.loggedIn(), to), await send(await w.loggedIn(), to)];
     });
 
     Then(
-      "each recipient is answered from what the send log holds, none already reached is sent to, and their Sent holds one copy",
+      "only the one refused for now is sent to again, the others are answered from what the send log holds, their Sent holds one copy, and each new set of failures is told once",
       async () => {
-        expect(again).toBe(OK);
-        expect(w.handed.map((message) => message.to)).toEqual(to);
+        expect(again).toEqual([OK, OK]);
+        expect(w.handed.map((message) => message.to)).toEqual([...to, "later@x.example"]);
         expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
         const stored = [...w.blobs.keys()].filter((key) => key.startsWith(`${MAILBOX}/Sent/`));
         expect(stored).toHaveLength(1);
-        // The retry's notice names the same failures, so it is the same message in the mailbox.
-        expect(await w.uids(MAILBOX)).toBe(1);
+        // The first retry reaches one more, so its notice is another message; the second names the
+        // same failures again, so its notice is the same one.
+        expect(await w.uids(MAILBOX)).toBe(2);
         for (const notice of notices(w)) {
           expect(notice).toContain("refused@x.example");
           expect(notice).toContain("lost@x.example: may not have gone");

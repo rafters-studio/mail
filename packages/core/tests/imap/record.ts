@@ -20,8 +20,8 @@ const goldenSchema = z.array(
   z.strictObject({ client: z.string(), server: z.string(), change: z.string().optional() }),
 );
 
-/** All eight goldens of research 01a19b9a. */
-export const EIGHT = [
+/** Every golden: the eight of research 01a19b9a, and one whose UIDs are not its positions, from RFC 3501. */
+export const NAMES = [
   "transcript",
   "lockout",
   "toobig",
@@ -30,9 +30,10 @@ export const EIGHT = [
   "headers",
   "vanish",
   "idlelong",
+  "renumbered",
 ];
 
-/** One golden transcript of research 01a19b9a, its first entry the greeting. */
+/** One golden transcript, its first entry the greeting. */
 export function golden(name: string): Entry[] {
   return goldenSchema.parse(JSON.parse(readFileSync(new URL(`${name}.json`, GOLDENS), "utf8")));
 }

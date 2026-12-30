@@ -82,7 +82,7 @@ There is no root export. Each subpath is its own entry point:
 
 ## Tests
 
-The core tests make `createMail` with a fixed domain, a counter for entropy and a fixed clock, so every written message is the same bytes on every run. `@rafters/mail-test-readers` reads each written message back three independent ways (postal-mime, mailparser and Python's `email` package), so a test judges the bytes by what readers see in them. Core coverage is held at 100%.
+The core tests make `createMail` with a fixed domain, a counter for entropy and a fixed clock, so every written message is the same bytes on every run. `@rafters/mail-test-readers` reads each written message back three independent ways (postal-mime, mailparser and Python's `email` package), so a test judges the bytes by what readers see in them.
 
 ## Not built
 

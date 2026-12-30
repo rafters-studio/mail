@@ -44,13 +44,13 @@ Tests live in `tests/`, mirroring the source tree (never colocated):
 
 | Kind     | Runner                                 | Pattern                                       | Purpose                                                               |
 | -------- | -------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------- |
-| Unit     | Vitest 5                               | `*.test.ts`                                   | Logic: the rules of a pure function                                   |
+| Unit     | Vitest 5                               | `*.test.ts`                                   | Logic that no scenario can show                                       |
 | Scenario | Vitest 5 with @amiceli/vitest-cucumber | `*.steps.ts` (Node), `*.workerd.ts` (workerd) | Behaviour: the steps of a feature file that sits beside the step file |
 | E2E      | playwright                             | e2e tests                                     | Full integration flows                                                |
 
-- Logic gets a unit test. The builder writes it, and no spec names it.
-- Each thing a user does gets one scenario, the whole behaviour start to finish, against the real thing; the issue carries the same scenario.
-- Nothing else.
+- Each thing a user does gets one scenario: the whole behaviour from start to finish, with what can go wrong on the way as steps inside it, told once.
+- A unit test exists only because we could not be sure of the logic just by reading it, and no scenario proves it: maths against known answers, a rule over very many inputs, or an order of events that a scenario cannot force. One exception: a rule that is easy to read, but would lose mail, leak it or let somebody in if it broke quietly.
+- The issue names every test, and a test it does not name is not written. Nothing is tested twice, and nothing is written for the sake of coverage, which is no gate.
 - Zocker for mock data from Zod schemas
 - Constructor mocks use `class` syntax: `vi.fn(class )` not arrow functions (Vitest 5)
 - Use `mockReset()` not `clearAllMocks()` for mocks with rejection overrides

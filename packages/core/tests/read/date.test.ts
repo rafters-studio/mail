@@ -41,7 +41,3 @@ test.each([
 ])("%s", (_rule, text, instant, zone) => {
   expect(readDate(text)).toEqual({ instant: new Date(instant), zone });
 });
-
-test("a four-digit year under 100 is that year", () => {
-  expect(readDate("1 Jan 0049 00:00 +0000").instant?.getUTCFullYear()).toBe(49);
-});

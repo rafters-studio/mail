@@ -13,8 +13,4 @@ describe("keys", () => {
     expect(await messageIdHash("secret", "mbx", "a message")).toBe(hmac("message-id"));
     expect(await holdHash("secret", "mbx", bytes)).toBe(hmac("hold"));
   });
-
-  test("an empty secret is refused by name", async () => {
-    await expect(blobKey("", "mbx", bytes)).rejects.toThrow("BLOB_SECRET is required");
-  });
 });
