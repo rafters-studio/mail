@@ -10,12 +10,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { betterAuth } from "better-auth";
+import { z } from "zod";
 import { exampleOptions, HOST } from "./auth.ts";
 
 const { LOGIN_ADDRESS = "", LOGIN_MAY = "imap,smtp" } = process.env;
 const address = LOGIN_ADDRESS.trim().toLowerCase();
+// The login checks an address this way, so one it would refuse is refused here.
+if (!z.email().safeParse(address).success) throw new Error("Set LOGIN_ADDRESS to an email address");
 const [local, domain] = address.split("@");
-if (!local || !domain) throw new Error("Set LOGIN_ADDRESS to an email address");
 const may = LOGIN_MAY.split(",");
 if (!may.every((value) => value === "imap" || value === "smtp"))
   throw new Error("Set LOGIN_MAY to imap, smtp or imap,smtp");
@@ -64,13 +66,14 @@ const rows = (table: string) =>
       return `INSERT INTO "${table}" (${columns.join(", ")}) VALUES (${values.join(", ")});`;
     });
 const id = quoted(user.id);
+// The directory first: it refuses an address it already has, and then no account is left without one.
 const statements = {
-  AUTH_DB: [...rows("user"), ...rows("apikey")],
   MAIL_DB: [
     `INSERT INTO mailboxes (id) VALUES (${id}), (${quoted(`${user.id}/Sent`)});`,
     `INSERT OR IGNORE INTO domains (name, postmaster) VALUES (${quoted(domain)}, ${id});`,
     `INSERT INTO addresses (local, domain, mailbox) VALUES (${quoted(local)}, ${quoted(domain)}, ${id});`,
   ],
+  AUTH_DB: [...rows("user"), ...rows("apikey")],
 };
 const wrangler = fileURLToPath(new URL("./node_modules/.bin/wrangler", import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), "add-login-"));

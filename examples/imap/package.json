@@ -10,7 +10,8 @@
     "@rafters/mail-auth-app-password": "workspace:^",
     "@rafters/mail-cloudflare": "workspace:^",
     "@rafters/platform-auth": "0.3.0",
-    "better-auth": "1.7.32"
+    "better-auth": "1.7.32",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "wrangler": "catalog:"

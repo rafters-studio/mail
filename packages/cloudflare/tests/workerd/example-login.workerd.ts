@@ -150,10 +150,18 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
       Given(
         "the IMAP example running, an account its operator made with the script, and another whose password is for reading only",
         async () => {
+          // A mistyped setting stops the script before it writes anything.
+          for (const [mistyped, said] of [
+            [{ LOGIN_ADDRESS: "person@gitpress@gitpress.app" }, "Set LOGIN_ADDRESS"],
+            [{ LOGIN_ADDRESS: PERSON, LOGIN_MAY: "imap,send" }, "Set LOGIN_MAY"],
+          ] as const) {
+            expect(() => run(process.execPath, ["add-login.ts"], mistyped)).toThrow(said);
+          }
           // The operator types the address in capitals.
           account = prepared(state, PERSON.toUpperCase());
           expect(account.address).toBe(PERSON);
-          readOnly = prepared(state, "reader@gitpress.app", "imap");
+          // The quote has to reach SQL as part of the address.
+          readOnly = prepared(state, "o'reader@gitpress.app", "imap");
         },
       );
 
@@ -164,6 +172,8 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =
           worker = await example(state);
           for (const { address, password } of [readOnly, account]) {
             reader = await imap(running());
+            // Some apps try the name without its domain first.
+            await say(reader, `z LOGIN ${address.split("@")[0]} ${password}`, "z NO");
             await say(reader, `a LOGIN ${address} ${password}`, "a OK");
           }
           const other = await submission(running());
