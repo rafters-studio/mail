@@ -363,7 +363,7 @@ describeFeature(feature, ({ Scenario }) => {
         () => {
           p = {
             from: [john],
-            to: [mary, ann, bob],
+            to: [mary, ann, { group: "Friends", members: [bob] }],
             cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }],
             doc: hello,
           };
@@ -474,24 +474,26 @@ describeFeature(feature, ({ Scenario }) => {
   Scenario("A forward shows the original in full", ({ Given, When, Then }) => {
     let p: ReturnType<typeof parent>;
     let written: Written;
+    let without: Written;
     let reads: Reads;
 
     Given("the parent a2-1 with an attachment", () => {
       p = parent("a2-1-att");
     });
 
-    When("a developer forwards it with forward, attaching the original", async () => {
-      written = testMail().forward(p)({
-        from: mary,
-        to: [jane],
-        doc: [{ p: ["Forwarding this along."] }],
-        attach: true,
-      });
-      reads = await readBack(written.bytes);
-    });
+    When(
+      "a developer forwards it with forward, attaching the original, and then without attaching it",
+      async () => {
+        const forward = testMail().forward(p);
+        const input = { from: mary, to: [jane], doc: [{ p: ["Forwarding this along."] }] };
+        written = forward({ ...input, attach: true });
+        without = forward(input);
+        reads = await readBack(written.bytes);
+      },
+    );
 
     Then(
-      "each reader shows the original's header block and words unquoted, and reads its attachment, and the written message holds the original attached byte for byte",
+      "each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second",
       () => {
         const block = [
           "---------- Forwarded message ---------",
@@ -520,6 +522,7 @@ describeFeature(feature, ({ Scenario }) => {
         expect(start).toBeGreaterThan(head.length);
         const attached = message.slice(start, message.indexOf("\r\n--=_mail_", start));
         expect(Buffer.from(attached, "latin1")).toEqual(Buffer.from(p.raw ?? []));
+        expect(text(without)).not.toContain("message/rfc822");
       },
     );
   });

@@ -45,8 +45,8 @@ Feature: A developer reads and writes mail with the library
   @criterion-15
   Scenario: A forward shows the original in full
     Given the parent a2-1 with an attachment
-    When a developer forwards it with forward, attaching the original
-    Then each reader shows the original's header block and words unquoted, and reads its attachment, and the written message holds the original attached byte for byte
+    When a developer forwards it with forward, attaching the original, and then without attaching it
+    Then each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second
 
   @criterion-17
   Scenario: A developer makes masked addresses

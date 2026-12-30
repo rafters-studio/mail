@@ -39,7 +39,7 @@ function acceptingTransport() {
 }
 
 describe("createSender", () => {
-  test("every recipient is claimed as unknown, at one time, before the transport runs", async () => {
+  test("every recipient is claimed as unknown, at one time, before the transport runs, and its throw reaches the caller", async () => {
     const sends = memorySends();
     const claimedAt: Date[] = [];
     const claim = sends.claim;
@@ -52,15 +52,15 @@ describe("createSender", () => {
       name: "fake",
       send: async ({ envelope }) => {
         seen.push(...envelope.to.map((recipient) => sends.rows.get(recipient)));
-        return [];
+        throw new Error("the connection died");
       },
     };
     const at = new Date("2026-03-02T17:00:00Z");
-    await createSender({ transport, sends, now: () => at })(
-      writtenOf(octets(MESSAGE), FROM, [A, B]),
-    );
+    const send = createSender({ transport, sends, now: () => at });
+    await expect(send(writtenOf(octets(MESSAGE), FROM, [A, B]))).rejects.toThrow("connection died");
     expect(seen).toEqual([{ state: "unknown" }, { state: "unknown" }]);
     expect(claimedAt).toEqual([at, at]);
+    expect([...sends.rows.values()]).toEqual([{ state: "unknown" }, { state: "unknown" }]);
   });
 
   test.each([
