@@ -79,7 +79,7 @@ describe("hasDate and holdInput", () => {
     const one = hash(holdInput("box", bytes, ""));
     expect(hash(holdInput("box", bytes, ""))).toBe(one);
     expect(hash(holdInput("box", latin1(`${FROM}\r\nEdit\r\n`), ""))).not.toBe(one);
-    expect(hash(holdInput("other", bytes, ""))).not.toBe(one);
+    expect(hash(holdInput("fox", bytes, ""))).not.toBe(one);
     expect(hash(holdInput("box", bytes, "2026-03-03"))).not.toBe(one);
   });
 });

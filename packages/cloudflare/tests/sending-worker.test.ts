@@ -16,8 +16,7 @@ const EVENT: SendEvent = {
   smtp: null,
   detail: null,
 };
-const post = (path = "/webhooks/resend", method = "POST") =>
-  new Request(`https://mail.example${path}`, { method });
+const post = () => new Request("https://mail.example/webhooks/resend", { method: "POST" });
 
 describe("sendingWorker", () => {
   test("a handler that throws makes fetch throw, so the provider retries", async () => {
@@ -51,9 +50,19 @@ describe("sendingWorker", () => {
       message("good", DELIVERED),
       message("untracked", { type: "cf.email.sending.message.opened" }),
       message("malformed", { type: BOUNCED.type }),
+      message("unrecorded", { ...DELIVERED, payload: { ...DELIVERED.payload, eventId: "down" } }),
     ];
-    await sendingWorker({}).queue({ messages }, { MAIL_DB: db.d1 });
-    expect(log).toEqual(["good ack", "untracked ack", "malformed retry"]);
+    // D1 fails for the last event alone.
+    const MAIL_DB: typeof db.d1 = {
+      prepare: (sql) => ({
+        bind: (...values) => {
+          if (values.includes("down")) throw new Error("D1 is down");
+          return db.d1.prepare(sql).bind(...values);
+        },
+      }),
+    };
+    await sendingWorker({}).queue({ messages }, { MAIL_DB });
+    expect(log).toEqual(["good ack", "untracked ack", "malformed retry", "unrecorded retry"]);
     expect(db.rows("send_events")).toHaveLength(1);
   });
 });

@@ -21,20 +21,25 @@ afterEach(() => {
 });
 
 describe("revoke", () => {
-  it("closes IMAP sessions in a Worker with no submission binding, and keeps the submission name as failed", async () => {
+  it("closes IMAP sessions in a Worker with no submission binding, and keeps each submission name as failed", async () => {
     const b = box(
       async () => true,
-      async () => 1,
+      // One IMAP session has no socket left.
+      async (name) => (name === "imap-gone" ? 0 : 1),
       false,
     );
-    await b.object.register("imap-one");
-    await b.object.registerSubmission("submit-one");
+    for (const name of ["imap-one", "imap-gone"]) await b.object.register(name);
+    for (const name of ["submit-one", "submit-two", "submit-left"])
+      await b.object.registerSubmission(name);
+    await b.object.forgetSubmission("submit-left");
 
-    expect(await b.object.revoke()).toEqual({ told: 2, closed: 1, failed: 1 });
-    expect(logged().filter((line) => line.startsWith("imap mailbox: revoking submit-one"))).toEqual(
-      ["imap mailbox: revoking submit-one failed: Error"],
-    );
-    expect(names(b.rows("SELECT name FROM submit_sessions"))).toEqual(["submit-one"]);
+    expect(await b.object.revoke()).toEqual({ told: 4, closed: 1, failed: 2 });
+    expect(logged().filter((line) => line.startsWith("imap mailbox: revoking submit-"))).toEqual([
+      "imap mailbox: revoking submit-one failed: Error",
+      "imap mailbox: revoking submit-two failed: Error",
+    ]);
+    expect(names(b.rows("SELECT name FROM submit_sessions"))).toEqual(["submit-one", "submit-two"]);
+    expect(names(b.rows("SELECT name FROM sessions"))).toEqual(["imap-one"]);
   });
 
   it("does not recall a message already handed to the binding", async () => {

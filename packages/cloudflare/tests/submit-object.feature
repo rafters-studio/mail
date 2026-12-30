@@ -8,9 +8,9 @@ Feature: A person sends mail from a mail app
 
   @criterion-10
   Scenario: Mail keeps what a person sent
-    Given a person's mailbox and their mail app
+    Given a person who has sent a message before, and their mail app
     When the app sends a message the provider accepts, the object is stopped before it finishes keeping it, and the app sends the same bytes again
-    Then the person's Sent holds one copy of what was sent
+    Then the person's Sent holds one copy of each message
 
   @criterion-11
   Scenario: A retry is answered from the send log

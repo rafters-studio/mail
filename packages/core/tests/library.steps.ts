@@ -293,9 +293,13 @@ describeFeature(feature, ({ Scenario }) => {
     let parents: ReturnType<typeof parent>[];
     let reads: Reads[];
 
-    Given("the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To", () => {
-      parents = [parent("a2-1"), parent("a2-2")];
-    });
+    Given(
+      "the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To that names two people",
+      () => {
+        const second = parent("a2-2");
+        parents = [parent("a2-1"), { ...second, replyTo: [...(second.replyTo ?? []), jane] }];
+      },
+    );
 
     When("a developer replies to each with replyTo", async () => {
       const [first, second] = parents.map((p) => testMail().replyTo(p));
@@ -333,6 +337,7 @@ describeFeature(feature, ({ Scenario }) => {
         for (const [reader, read] of Object.entries(third ?? {})) {
           expect(read.to, reader).toEqual([
             { name: "Mary Smith: Personal Account", address: "smith@home.example" },
+            { name: "Jane Brown", address: "j-brown@other.example" },
           ]);
           // The parent's subject is already "Re: Saying Hello".
           expect(read.subject, reader).toBe("Re: Saying Hello");

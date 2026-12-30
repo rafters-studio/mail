@@ -418,5 +418,10 @@ describe("the session object", () => {
     expect(client.response.status).toBe(101);
     await client.frame('a LOGIN sean@rafters.studio "wrong"\r\n', client.evict());
     expect(login).toHaveBeenLastCalledWith("sean@rafters.studio", "wrong", "198.51.100.44");
+    // A login service that is down lets nobody in: the connection closes, and the app tries again.
+    login.mockRejectedValueOnce(new Error("the login service is down"));
+    await client.frame('b LOGIN sean@rafters.studio "correct horse"\r\n', client.evict());
+    expect(client.server.text()).not.toContain("b OK");
+    expect(client.server.closes).toEqual([1011]);
   });
 });

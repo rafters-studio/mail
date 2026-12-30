@@ -5,11 +5,8 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect, vi } from "vite-plus/test";
 import { binary } from "../../core/src/read/index.ts";
 import { clock } from "./clock.ts";
-import { gate, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
+import { gate, login, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
 import { submitWorld } from "./submit-world.ts";
-
-// Each login derives a key.
-vi.setConfig({ testTimeout: 60_000 });
 
 type World = ReturnType<typeof submitWorld>;
 type Client = Awaited<ReturnType<World["connect"]>>;
@@ -22,10 +19,10 @@ const ENVELOPE = (to: string[]) =>
   `MAIL FROM:<${USER}>\r\n${to.map((address) => `RCPT TO:<${address}>\r\n`).join("")}DATA\r\n`;
 
 /** One whole send on a logged-in connection, and the reply to its message. */
-async function send(client: Client, to: string[]): Promise<string> {
+async function send(client: Client, to: string[], message = MESSAGE): Promise<string> {
   await client.frame(ENVELOPE(to));
   const before = client.text().length;
-  await client.frame(`${MESSAGE}.\r\n`);
+  await client.frame(`${message}.\r\n`);
   return client.text(before);
 }
 
@@ -86,8 +83,9 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
   Scenario("Mail keeps what a person sent", ({ Given, When, Then }) => {
     let w: World;
 
-    Given("a person's mailbox and their mail app", () => {
+    Given("a person who has sent a message before, and their mail app", async () => {
       w = submitWorld();
+      await send(await w.loggedIn(), ["a@x.example"], `${HEAD}earlier\r\n`);
     });
 
     When(
@@ -109,11 +107,10 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       },
     );
 
-    Then("the person's Sent holds one copy of what was sent", async () => {
-      expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
-      const [kept] = [...w.blobs.values()];
-      expect(binary(kept ?? new Uint8Array())).toContain(MESSAGE);
-      expect(w.handed).toHaveLength(1);
+    Then("the person's Sent holds one copy of each message", async () => {
+      expect(await w.uids(`${MAILBOX}/Sent`)).toBe(2);
+      expect([...w.blobs.values()].map(binary).filter((m) => m.includes(MESSAGE))).toHaveLength(1);
+      expect(w.handed).toHaveLength(2);
     });
   });
 
@@ -149,7 +146,7 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
         // same failures again, so its notice is the same one.
         expect(await w.uids(MAILBOX)).toBe(2);
         for (const notice of notices(w)) {
-          expect(notice).toContain("refused@x.example");
+          expect(notice).toContain("- lost@x.example\r\n- refused@x.example\r\n");
           expect(notice).toContain("lost@x.example: may not have gone");
           expect(notice).not.toContain("a@x.example");
         }
@@ -167,8 +164,14 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       w = submitWorld();
       client = await w.connect(true);
       expect(client.response.status).toBe(101);
-      await client.frame(`AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`);
+      const auth = `AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`;
+      // The first try finds the login service down, which lets nobody in.
+      login.mockRejectedValueOnce(new Error("the login service is down"));
+      await client.frame(auth);
+      expect(client.text().split("\r\n").at(-2)).toMatch(/^454 /);
+      await client.frame(auth);
       expect(client.text().endsWith("235 Ok\r\n")).toBe(true);
+      expect(login).toHaveBeenLastCalledWith(USER, "correct horse", "203.0.113.9");
     });
 
     When("the app sends a message and pauses 12 seconds partway through its data", async () => {

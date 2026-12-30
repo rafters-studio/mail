@@ -53,7 +53,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When(
-      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that storage fails to keep until the third time",
+      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that the directory and then storage fail to take until the fourth time",
       async () => {
         rejects = [
           ...(await hand(world.env, MARY, SEAN)),
@@ -61,20 +61,23 @@ describeFeature(feature, ({ Scenario }) => {
           ...(await hand(world.env, "", SEAN, INTL)),
           ...(await hand(world.env, MARY, SEAN, garbage)),
         ];
-        // Storage fails at the bytes and then at the row. The Worker throws, so the message is not accepted, and comes again.
+        // The directory fails, then storage at the bytes and at the row. The Worker throws, so the message is neither accepted nor refused, and comes again.
         const { MAIL_BLOBS, MAIL_DB } = world.env;
         const fails = async (): Promise<never> => {
-          throw new Error("storage is down");
+          throw new Error("it is down");
         };
-        const prepare = (sql: string) =>
-          /^INSERT/.test(sql)
-            ? { bind: () => ({ first: fails, run: fails, all: fails }) }
-            : MAIL_DB.prepare(sql);
+        const without = (statement: RegExp) => ({
+          prepare: (sql: string) =>
+            statement.test(sql)
+              ? { bind: () => ({ first: fails, run: fails, all: fails }) }
+              : MAIL_DB.prepare(sql),
+        });
         for (const env of [
+          { ...world.env, MAIL_DB: without(/FROM addresses/) },
           { ...world.env, MAIL_BLOBS: { ...MAIL_BLOBS, put: fails } },
-          { ...world.env, MAIL_DB: { prepare } },
+          { ...world.env, MAIL_DB: without(/^INSERT/) },
         ])
-          await expect(hand(env, MARY, SEAN, RICH)).rejects.toThrow("storage is down");
+          await expect(hand(env, MARY, SEAN, RICH)).rejects.toThrow("it is down");
         rejects.push(...(await hand(world.env, MARY, SEAN, RICH)));
       },
     );

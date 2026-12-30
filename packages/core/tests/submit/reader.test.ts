@@ -9,6 +9,7 @@ const ENDING = { kind: "bad", reply: "500 bad line ending" };
 describe("readLine", () => {
   test("a bare LF or a bare CR closes", () => {
     expect(readLine("NOOP\nQUIT\r\n", false)).toEqual(ENDING);
+    expect(readLine("NOOP\n\nQUIT\r\n", false)).toEqual(ENDING);
     expect(readLine("NOOP\rQUIT\r\n", false)).toEqual(ENDING);
   });
 

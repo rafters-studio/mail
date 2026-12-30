@@ -148,6 +148,16 @@ describe("a batch", () => {
     },
   );
 
+  test("names at most 500 messages, a full one setting the next alarm at once", async () => {
+    const b = await filled(501);
+    clock.set(DUE + 501);
+    await b.object.alarm();
+    expect(erased(b)).toBe(500);
+    expect(b.state.alarm.at).toBe(DUE + 502);
+    await b.object.alarm();
+    expect([erased(b), deliveries(b), b.blobs.size]).toEqual([501, 0, 0]);
+  });
+
   test("an object a live message still names is not deleted", async () => {
     const b = await filled(4, 2);
     // Each of the two expunged has the object of one that is still there.

@@ -34,7 +34,7 @@ describe("emailWorker", () => {
   test("a ping that throws is logged, and the message is still stored and not rejected", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const world = receivingDb();
-    const { ns, pinged } = world.mailboxes(true);
+    const { ns, pinged } = world.mailboxes();
     const { m, rejects } = message("sean@rafters.studio");
     await emailWorker().email(m, { ...world.env, IMAP_MAILBOX: ns });
     expect(pinged).toEqual(["mbx-sean"]);

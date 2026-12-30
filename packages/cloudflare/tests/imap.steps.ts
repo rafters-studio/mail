@@ -550,13 +550,13 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       let closed: string;
 
       Given(
-        "a person's INBOX open in two mail apps, with two messages marked deleted in the first and un-deleted in the second",
+        "a person's INBOX open in two mail apps, with two messages flagged and marked deleted in the first, and un-deleted in the second",
         async () => {
           w = world();
           w.deliver(idAt(T, 1), mail("opened@x", "still here"));
           w.deliver(idAt(T + 1, 2), mail("unopened@x", "here too"));
           first = await app(w, "selected");
-          await first.frame("d STORE 1:2 +FLAGS.SILENT (\\Deleted)\r\n");
+          await first.frame("d STORE 1:2 +FLAGS.SILENT (\\Deleted \\Flagged)\r\n");
           const second = await app(w, "selected");
           await second.frame("d STORE 1:2 -FLAGS.SILENT (\\Deleted)\r\n");
           await w.mailboxState.settled();
@@ -573,13 +573,13 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       );
 
       Then(
-        "a fresh SELECT shows both, neither is marked deleted, and both can still be read once the erase window has passed",
+        "a fresh SELECT shows both, still flagged and neither marked deleted, and both can still be read once the erase window has passed",
         async () => {
           expect(closed).toBe("f OK CLOSE completed\r\n");
           const fresh = await app(w, "logged-in");
           expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 2 EXISTS");
           expect(await say(fresh, "g FETCH 1:2 (FLAGS)\r\n")).toBe(
-            "* 1 FETCH (FLAGS (\\Seen))\r\n* 2 FETCH (FLAGS ())\r\ng OK FETCH completed\r\n",
+            "* 1 FETCH (FLAGS (\\Flagged \\Seen))\r\n* 2 FETCH (FLAGS (\\Flagged))\r\ng OK FETCH completed\r\n",
           );
           await pass(w, 36 * 60_000);
           expect(await say(fresh, "h FETCH 1:2 (BODY.PEEK[TEXT])\r\n")).toBe(

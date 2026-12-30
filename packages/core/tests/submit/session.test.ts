@@ -43,11 +43,8 @@ type Kind = keyof typeof KINDS;
 const ALL_KINDS: Kind[] = ["accepted", "final", "notFinal", "unknown"];
 
 /** A logged-in session's reply to one message whose recipients get these outcomes, and its notices. */
-async function outcomeOf(outcomes: Outcome[], notify?: () => Promise<void>) {
-  const fake = fakePorts({
-    submit: async () => outcomes,
-    ...(notify === undefined ? {} : { notify }),
-  });
+async function outcomeOf(outcomes: Outcome[]) {
+  const fake = fakePorts({ submit: async () => outcomes });
   const s = session(fake.ports);
   await logIn(s);
   const reply = await send(s, MESSAGE, { to: outcomes.map((o) => o.recipient) });

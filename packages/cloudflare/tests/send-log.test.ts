@@ -7,37 +7,38 @@ import { RELEASE, sendingDb } from "./sqlite.ts";
 const ID = "m1@x.example";
 const AT = new Date("2026-11-02T12:00:00Z");
 const LATER = new Date("2026-11-02T13:00:00Z");
-const claimOf = (recipient: string, provider = "resend") => ({
-  messageId: ID,
+const recipient = "a@x.example";
+const claimOf = (messageId: string, provider: string) => ({
+  messageId,
   mailFrom: "me@x.example",
   provider,
   recipient,
   at: AT,
 });
-const accepted = (recipient: string, providerId: string | null = null): Outcome => ({
-  recipient,
-  kind: "accepted",
-  providerId,
-  text: "250 ok",
-});
-const refused = (recipient: string, final: boolean): Outcome => ({
+const accepted: Outcome = { recipient, kind: "accepted", providerId: null, text: "250 ok" };
+const refused: Outcome = {
   recipient,
   kind: "refused",
-  final,
+  final: true,
   stage: "rcpt",
-  code: final ? 550 : 451,
+  code: 550,
   text: "no",
-});
+};
 
 describe("d1Sends", () => {
   test("a settle that outlives a release changes nothing", async () => {
     const db = sendingDb();
     const { claim, settle } = d1Sends(db.d1);
-    await claim(claimOf("a@x.example"));
-    db.db.prepare(RELEASE).run(LATER.toISOString(), ID, "a@x.example");
-    await claim(claimOf("a@x.example"));
-    await settle(ID, accepted("a@x.example"), LATER);
-    await settle(ID, refused("a@x.example", true), LATER);
-    expect(db.rows("sends")).toMatchObject([{ state: "accepted" }]);
+    await claim(claimOf(ID, "resend"));
+    // Another message to the same person, still without an answer.
+    await claim(claimOf("m2@x.example", "resend"));
+    db.db.prepare(RELEASE).run(LATER.toISOString(), ID, recipient);
+    await claim(claimOf(ID, "cloudflare"));
+    await settle(ID, accepted, LATER);
+    await settle(ID, refused, LATER);
+    expect(db.rows("sends")).toMatchObject([
+      { message_id: ID, provider: "cloudflare", state: "accepted" },
+      { message_id: "m2@x.example", provider: "resend", state: "unknown" },
+    ]);
   });
 });

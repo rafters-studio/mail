@@ -20,7 +20,7 @@ Feature: A developer reads and writes mail with the library
 
   @criterion-9
   Scenario: A developer replies to a message
-    Given the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To
+    Given the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To that names two people
     When a developer replies to each with replyTo
     Then each reader shows the reply going to the Reply-To where there is one and to the From otherwise, under "Re:" and the parent's subject, with the In-Reply-To and References that RFC 5322 A.2 shows, and the parent's words quoted under a line naming who wrote them and when
 

@@ -19,9 +19,9 @@ const JANE = "j-brown@other.example";
 
 type Db = ReturnType<typeof sendingDb>;
 
-const written = testMail().compose({ from: sean, to: [mary, jane], subject: "Hello" })({
-  doc: [{ p: ["A message mail sends."] }],
-});
+const compose = testMail().compose({ from: sean, to: [mary, jane], subject: "Hello" });
+const written = compose({ doc: [{ p: ["A message mail sends."] }] });
+const other = compose({ doc: [{ p: ["Another to the same people."] }] });
 const post = (signature: string, path = "resend") =>
   new Request(`https://mail.example/webhooks/${path}`, {
     method: "POST",
@@ -46,9 +46,9 @@ const accepted = (recipient: string): Outcome => ({
   providerId: `cf-${recipient}`,
   text: null,
 });
-/** The written message sent over the send log on this database. */
-const send = (db: Db, { transport }: ReturnType<typeof transportOf>) =>
-  createSender({ transport, sends: d1Sends(db.d1) })(written);
+/** A message sent over the send log on this database. */
+const send = (db: Db, { transport }: ReturnType<typeof transportOf>, message = written) =>
+  createSender({ transport, sends: d1Sends(db.d1) })(message);
 
 const feature = await loadFeature(new URL("./sending.feature", import.meta.url).pathname);
 
@@ -59,30 +59,43 @@ describeFeature(feature, ({ Scenario }) => {
     let answers: number[];
     const log: string[] = [];
 
-    Given("the sending Worker with the send log on D1, and a message it sent", async () => {
-      db = sendingDb();
-      await send(db, transportOf(accepted));
-      const delivered: SendEvent = {
-        provider: "resend",
-        eventId: "msg_1",
-        kind: "delivered",
-        recipient: MARY,
-        at: new Date("2026-11-22T23:41:12.126Z"),
-        messageId: written.messageId,
-        providerId: "56761188-7520-42d8-8898-ff6fc54ce618",
-        permanent: null,
-        smtp: null,
-        detail: null,
-      };
-      // The handler is the provider adapter's: its events for an authentic request, null for any other.
-      worker = sendingWorker({
-        resend: async (request) =>
-          request.headers.get("svix-signature") === "authentic" ? [delivered] : null,
-      });
-    });
+    Given(
+      "the sending Worker with the send log on D1, and two messages it sent to the same people",
+      async () => {
+        db = sendingDb();
+        await send(db, transportOf(accepted));
+        await send(
+          db,
+          transportOf((recipient) => ({
+            recipient,
+            kind: "accepted",
+            providerId: `other-${recipient}`,
+            text: null,
+          })),
+          other,
+        );
+        const delivered: SendEvent = {
+          provider: "resend",
+          eventId: "msg_1",
+          kind: "delivered",
+          recipient: MARY,
+          at: new Date("2026-11-22T23:41:12.126Z"),
+          messageId: written.messageId,
+          providerId: "56761188-7520-42d8-8898-ff6fc54ce618",
+          permanent: null,
+          smtp: null,
+          detail: null,
+        };
+        // The handler is the provider adapter's: its events for an authentic request, null for any other.
+        worker = sendingWorker({
+          resend: async (request) =>
+            request.headers.get("svix-signature") === "authentic" ? [delivered] : null,
+        });
+      },
+    );
 
     When(
-      "Resend posts an authentic webhook for it, and Cloudflare's sending events for it arrive on the queue",
+      "Resend posts an authentic webhook for the first, and Cloudflare's sending events for both arrive on the queue",
       async () => {
         const env = { MAIL_DB: db.d1 };
         // Each report arrives twice, as a provider redelivers it.
@@ -91,24 +104,28 @@ describeFeature(feature, ({ Scenario }) => {
           answers.push((await worker.fetch(post(signature), env)).status);
         }
         answers.push((await worker.fetch(post("authentic", "resent"), env)).status);
-        const body = {
-          ...BOUNCED,
-          payload: { ...BOUNCED.payload, messageId: `cf-${JANE}`, recipient: JANE },
-        };
-        const message = (name: string) => ({
-          body,
+        const message = (name: string, messageId = `cf-${JANE}`, eventId = "e1") => ({
+          body: {
+            ...BOUNCED,
+            payload: { ...BOUNCED.payload, eventId, messageId, recipient: JANE },
+          },
           ack: () => void log.push(`${name} ack`),
           retry: () => void log.push(`${name} retry`),
         });
-        await worker.queue({ messages: [message("first"), message("again")] }, env);
+        const messages = [
+          message("first"),
+          message("again"),
+          message("other", `other-${JANE}`, "e2"),
+        ];
+        await worker.queue({ messages }, env);
       },
     );
 
     Then(
-      "the send log holds what happened to each recipient, once, and a webhook that is not authentic, or comes to a path nobody registered, is refused",
+      "the send log holds what happened to each recipient of the first, once, and a webhook that is not authentic, or comes to a path nobody registered, is refused",
       async () => {
         expect(answers).toEqual([200, 200, 401, 404]);
-        expect(log).toEqual(["first ack", "again ack"]);
+        expect(log).toEqual(["first ack", "again ack", "other ack"]);
         const { outcomes, events }: History = await d1History(db.d1)(written.messageId);
         expect(outcomes.map(({ recipient, kind }) => [recipient, kind])).toEqual([
           [JANE, "accepted"],

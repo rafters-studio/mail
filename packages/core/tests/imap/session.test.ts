@@ -62,17 +62,14 @@ async function selected(store: ImapStore) {
   });
 }
 
-/** A flag change by a client the session has not heard of. */
-const elsewhere = (store: ImapStore, change: "add" | "replace", ...flags: string[]) =>
-  store.setFlags("acct-sean", "INBOX", 1, change, flags);
-
 test.each([
   ["+FLAGS.SILENT (\\Answered)", "\\Flagged \\Answered"],
   ["-FLAGS.SILENT (\\Seen)", "\\Flagged"],
 ])("%s sends nothing, and the next sync tells the other client's change", async (item, after) => {
   const store = memoryStore();
   const say = await selected(store);
-  await elsewhere(store, "add", "\\Flagged");
+  // Another client, which the session has not heard of.
+  await store.setFlags("acct-sean", "INBOX", 1, "add", ["\\Flagged"]);
   expect(await say(`a STORE 1 ${item}`)).toBe("a OK STORE completed\r\n");
   expect(await say.sync()).toBe(`* 1 FETCH (FLAGS (${after}))\r\nn OK NOOP completed\r\n`);
 });

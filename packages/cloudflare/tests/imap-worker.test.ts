@@ -22,20 +22,16 @@ function sessions() {
   return { ns, made };
 }
 
-const request = (path: string, headers: Record<string, string> = {}) =>
-  new Request(`https://mail.example${path}`, { headers });
+const request = (authorization: string) =>
+  new Request("https://mail.example/imap", { headers: { authorization, upgrade: "websocket" } });
 
 test("an unset or empty secret authorizes nothing, not even Bearer undefined", async () => {
   const { ns, made } = sessions();
   const { fetch } = imapWorker();
-  const given = { authorization: "Bearer undefined", upgrade: "websocket" };
-  const empty = { authorization: "Bearer ", upgrade: "websocket" };
-  expect((await fetch(request("/imap", given), { IMAP_SESSION: ns })).status).toBe(401);
-  expect(
-    (await fetch(request("/imap", given), { IMAP_SESSION: ns, BRIDGE_SECRET: "" })).status,
-  ).toBe(401);
-  expect(
-    (await fetch(request("/imap", empty), { IMAP_SESSION: ns, BRIDGE_SECRET: "" })).status,
-  ).toBe(401);
+  const unset = { IMAP_SESSION: ns };
+  const empty = { IMAP_SESSION: ns, BRIDGE_SECRET: "" };
+  expect((await fetch(request("Bearer undefined"), unset)).status).toBe(401);
+  expect((await fetch(request("Bearer undefined"), empty)).status).toBe(401);
+  expect((await fetch(request("Bearer "), empty)).status).toBe(401);
   expect(made).toEqual([]);
 });

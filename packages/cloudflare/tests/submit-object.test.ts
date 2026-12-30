@@ -7,9 +7,6 @@ import { clock } from "./clock.ts";
 import { gate, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
 import { BYTES, input, submitWorld } from "./submit-world.ts";
 
-// Each login derives a key.
-vi.setConfig({ testTimeout: 60_000 });
-
 const T = Date.parse("2026-11-02T12:00:00.000Z");
 const WINDOW = 900_000;
 const MESSAGE = `From: ${USER}\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\nbody\r\n.\r\n`;
@@ -22,23 +19,13 @@ function seed(
   recipient: string,
   state: string,
   updatedAt: number,
-  columns: { final?: number; stage?: string; text?: string; providerId?: string } = {},
+  holdKey = "h1@hold.invalid",
 ) {
   w.db
     .prepare(
-      "INSERT INTO sends (message_id, recipient, mail_from, provider, state, final, stage, text, provider_id, updated_at) VALUES (?, ?, ?, 'cloudflare', ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sends (message_id, recipient, mail_from, provider, state, updated_at) VALUES (?, ?, ?, 'cloudflare', ?, ?)",
     )
-    .run(
-      "h1@hold.invalid",
-      recipient,
-      USER,
-      state,
-      columns.final ?? null,
-      columns.stage ?? null,
-      columns.text ?? null,
-      columns.providerId ?? null,
-      new Date(updatedAt).toISOString(),
-    );
+    .run(holdKey, recipient, USER, state, new Date(updatedAt).toISOString());
 }
 
 beforeEach(() => {
@@ -82,8 +69,9 @@ describe("ports.submit", () => {
 
     const alone = submitWorld();
     seed(alone, "young@x.example", "unknown", T);
-    // The same bytes in another envelope, which this one's answer leaves out.
+    // The same bytes in another envelope, and another message to the same person: neither answers for this.
     seed(alone, "elsewhere@x.example", "accepted", T);
+    seed(alone, "young@x.example", "accepted", T, "h0@hold.invalid");
     await alone.ports().submit(input({ to: ["young@x.example"] }));
     expect(alone.rows("SELECT * FROM deliveries")).toEqual([]);
     clock.advance(WINDOW);
@@ -96,14 +84,19 @@ describe("ports.submit", () => {
     w.db
       .exec(`INSERT INTO addresses (local, domain, mailbox) VALUES ('sean+tag', 'rafters.studio', '${MAILBOX}');
 INSERT INTO addresses (local, domain, mailbox) VALUES ('sean+theirs', 'rafters.studio', 'mbx-other');
-INSERT INTO addresses (local, domain, mailbox, enabled) VALUES ('off', 'rafters.studio', '${MAILBOX}', 0);`);
+INSERT INTO addresses (local, domain, mailbox, enabled) VALUES ('off', 'rafters.studio', '${MAILBOX}', 0);
+INSERT INTO domains (name, postmaster) VALUES ('elsewhere.example', 'mbx-other');
+INSERT INTO addresses (local, domain, mailbox) VALUES ('sean', 'elsewhere.example', 'mbx-other');`);
     const { mayUse } = w.ports();
     expect(await mayUse(MAILBOX, "Se.an@rafters.studio")).toBe(true);
     expect(await mayUse(MAILBOX, "sean+tag@rafters.studio")).toBe(true);
     expect(await mayUse(MAILBOX, "sean+theirs@rafters.studio")).toBe(false);
+    expect(await mayUse(MAILBOX, "sean@elsewhere.example")).toBe(false);
     expect(await mayUse(MAILBOX, "off@rafters.studio")).toBe(false);
     expect(await mayUse(MAILBOX, "ceo@rafters.studio")).toBe(false);
     expect(await mayUse(MAILBOX, "no-domain")).toBe(false);
+    w.fails.sql = /FROM addresses/;
+    await expect(mayUse(MAILBOX, USER)).rejects.toThrow("D1 failed");
   });
 });
 

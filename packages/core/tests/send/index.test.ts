@@ -39,7 +39,7 @@ function acceptingTransport() {
 }
 
 describe("createSender", () => {
-  test("every recipient is claimed as unknown, at one time, before the transport runs, and its throw reaches the caller", async () => {
+  test("every recipient is claimed as unknown, at one time, before the transport runs, and a throw from any port reaches the caller", async () => {
     const sends = memorySends();
     const claimedAt: Date[] = [];
     const claim = sends.claim;
@@ -61,6 +61,12 @@ describe("createSender", () => {
     expect(seen).toEqual([{ state: "unknown" }, { state: "unknown" }]);
     expect(claimedAt).toEqual([at, at]);
     expect([...sends.rows.values()]).toEqual([{ state: "unknown" }, { state: "unknown" }]);
+    sends.claim = () => Promise.reject(new Error("D1 is down"));
+    await expect(send(writtenOf(octets(MESSAGE), FROM, [A]))).rejects.toThrow("D1 is down");
+    expect(seen).toHaveLength(2);
+    const unsettled = { ...memorySends(), settle: () => Promise.reject(new Error("D1 is full")) };
+    const accepting = createSender({ transport: acceptingTransport().transport, sends: unsettled });
+    await expect(accepting(writtenOf(octets(MESSAGE), FROM, [A]))).rejects.toThrow("D1 is full");
   });
 
   test.each([
