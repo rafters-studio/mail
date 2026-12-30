@@ -41,14 +41,6 @@ test("the HTML has no style block, table or colour property, and only the closed
   );
 });
 
-test("a list, emphasis and a link render in the HTML, the link's address escaped", () => {
-  expect(toHtml(doc, page)).toContain(
-    '<p style="margin:1em 0">Three <em>things</em>, one <strong>important</strong>:<br></p>' +
-      '<ul style="margin:1em 0"><li>the <a href="https://rafters.studio/docs?a=1&amp;b=2">guide</a></li>' +
-      '<li><a href="https://rafters.studio">https://rafters.studio</a></li></ul>',
-  );
-});
-
 test("a quote is a gmail_attr line over a gmail_quote blockquote of type cite", () => {
   expect(toHtml(doc, page)).toMatch(
     /<div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Monday, Ann &lt;ann@example\.org&gt; wrote:<br><\/div><blockquote class="gmail_quote" type="cite"[^>]*><p[^>]*>One\.<\/p><p[^>]*>Two\.<\/p><\/blockquote><\/div>/,

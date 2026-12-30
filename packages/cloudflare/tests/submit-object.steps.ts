@@ -59,60 +59,6 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
     vi.unstubAllGlobals();
   });
 
-  Scenario("A mail app's retry sends nothing twice", ({ Given, When, Then }) => {
-    let w: World;
-    let earned: string;
-    let again: string;
-
-    Given("a person whose message was sent and whose reply was dropped", async () => {
-      w = submitWorld();
-      const first = await w.loggedIn();
-      earned = await send(first, ["a@x.example"]);
-      // The app goes without acting on the reply.
-      await first.conn.object.webSocketClose(first.server.socket);
-      expect(w.handed).toHaveLength(1);
-    });
-
-    When("their mail app sends the same bytes again", async () => {
-      again = await send(await w.loggedIn(), ["a@x.example"]);
-    });
-
-    Then("nothing is sent a second time, and the app gets the answer the first try earned", () => {
-      expect(earned).toBe(OK);
-      expect(again).toBe(earned);
-      expect(w.handed).toHaveLength(1);
-    });
-  });
-
-  Scenario("The reply says what happened to the recipients", ({ Given, When, Then }) => {
-    let w: World;
-    let client: Client;
-    let reply: string;
-
-    Given("a person logged in to the submission session", async () => {
-      w = named();
-      client = await w.loggedIn();
-    });
-
-    When(
-      "they send to recipients of whom one is accepted and one is refused for good",
-      async () => {
-        reply = await send(client, ["a@x.example", "refused@x.example"]);
-      },
-    );
-
-    Then(
-      "the reply accepts the message, and it is not said to have reached the refused recipient",
-      () => {
-        expect(reply).toBe(OK);
-        expect(w.rows("SELECT recipient, state, final FROM sends ORDER BY recipient")).toEqual([
-          { recipient: "a@x.example", state: "accepted", final: null },
-          { recipient: "refused@x.example", state: "refused", final: 1 },
-        ]);
-      },
-    );
-  });
-
   Scenario("A failure after the reply reaches the person as mail", ({ Given, When, Then }) => {
     let w: World;
     let client: Client;
@@ -190,10 +136,13 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
     });
 
     Then(
-      "each recipient is answered from what the send log holds, and none already reached is sent to",
+      "each recipient is answered from what the send log holds, none already reached is sent to, and their Sent holds one copy",
       async () => {
         expect(again).toBe(OK);
         expect(w.handed.map((message) => message.to)).toEqual(to);
+        expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
+        const stored = [...w.blobs.keys()].filter((key) => key.startsWith(`${MAILBOX}/Sent/`));
+        expect(stored).toHaveLength(1);
         // The retry's notice names the same failures, so it is the same message in the mailbox.
         expect(await w.uids(MAILBOX)).toBe(1);
         for (const notice of notices(w)) {

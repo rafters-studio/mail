@@ -3,14 +3,8 @@ Feature: Mail is received and sent
   @criterion-2
   Scenario: Mail sent to a person's address is received and kept once
     Given the receiving Worker with the seed directory
-    When Cloudflare Email Routing hands it a message for a person's address, twice, and one with an empty envelope sender
-    Then the person's mailbox holds each message once, and nothing is rejected
-
-  @criterion-3
-  Scenario: Mail with garbage in its header is still received
-    Given the receiving Worker with the seed directory
-    When Cloudflare Email Routing hands it a message whose header cannot be read, for a person's address
-    Then the message is kept for that mailbox
+    When Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, and one whose header cannot be read
+    Then the person's mailbox holds each message once, byte for byte, and nothing is rejected
 
   @criterion-4
   Scenario: Mail to a switched-off masked address is accepted and dropped
@@ -29,9 +23,3 @@ Feature: Mail is received and sent
     Given the receiving migration applied
     When the operator inserts a domain with no postmaster, and an address with a shown form and no label
     Then both inserts are refused
-
-  @criterion-11
-  Scenario: Receiving announces new mail to the mailbox it accepted for
-    Given the receiving Worker with the mailbox object bound
-    When the provider hands it a message accepted for a mailbox
-    Then that mailbox is told

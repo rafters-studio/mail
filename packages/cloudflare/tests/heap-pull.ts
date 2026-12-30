@@ -1,4 +1,4 @@
-// Scenarios 20 and 22 of imap.feature, in a child process with a 128 MB heap: a mailbox pulls a 25 MiB
+// Scenario 20 of imap.feature, in a child process with a 128 MB heap: a mailbox pulls a 25 MiB
 // delivery of each hostile shape and a good one after them; a mail app logs in, selects INBOX and
 // fetches each hostile message whole. It says what SELECT answered, which messages the mailbox holds,
 // and how each fetch ended.
@@ -25,7 +25,7 @@ const session = createImapSession({ store });
 const command = (line: string) => session.receive(new TextEncoder().encode(`${line}\r\n`));
 await command("A1 LOGIN u p");
 const selected = new TextDecoder("latin1").decode(await command("A2 SELECT INBOX"));
-const held = b.rows("SELECT mid_hash FROM messages ORDER BY delivery").map((r) => r["mid_hash"]);
+const held = b.rows("SELECT delivery FROM messages ORDER BY uid").map((r) => r["delivery"]);
 
 const fetched = [];
 for (const [i, shape] of SHAPES.entries()) {

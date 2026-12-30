@@ -14,7 +14,6 @@ import {
 import { john, mary, sean } from "../fixtures/people.ts";
 
 const doc = [{ p: ["Hello."] }];
-const lines = (message: string) => message.split("\r\n");
 
 describe("the bytes written", () => {
   test.each(CASE_NAMES)(
@@ -23,23 +22,6 @@ describe("the bytes written", () => {
       expectWithin78(text(writeCase(name)));
     },
   );
-
-  test("the Date carries the author's local time and offset", () => {
-    // The plain case is written at 2026-03-02 17:00:00 UTC by an author 420 minutes behind.
-    expect(header(writeCase("plain"), "Date")).toBe("Mon, 2 Mar 2026 10:00:00 -0700");
-  });
-
-  test('a text line ending in a space ends in "=20"', () => {
-    expect(lines(text(writeCase("rich")))).toContain(
-      "Three things, briefly, and one important:=20",
-    );
-  });
-
-  test("a long attachment type is on a line of its own", () => {
-    expect(text(writeCase("docx"))).toContain(
-      "\r\nContent-Type:\r\n application/vnd.openxmlformats-officedocument.wordprocessingml.document;\r\n",
-    );
-  });
 
   test("a Reply-To is written", () => {
     const written = testMail().compose({

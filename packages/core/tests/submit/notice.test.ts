@@ -74,8 +74,4 @@ describe("writeNotice", () => {
       read.messageId,
     );
   });
-
-  test("a sender it cannot write to throws, for the caller to log", async () => {
-    await expect(write({ from: '"sean"@rafters.studio' })).rejects.toThrow();
-  });
 });

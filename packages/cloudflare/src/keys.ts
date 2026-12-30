@@ -32,13 +32,13 @@ export async function blobKey(secret: string, mailbox: string, bytes: Uint8Array
   return `${mailbox}/${await keyed(secret, "blob", mailbox, bytes)}`;
 }
 
-/** What a row keeps in place of a Message-ID. */
+/** What a row keeps in place of a Message-ID, or of a Message-ID and its Date. */
 export async function messageIdHash(
   secret: string,
   mailbox: string,
-  messageId: string,
+  identity: string,
 ): Promise<string> {
-  return keyed(secret, "message-id", mailbox, new TextEncoder().encode(messageId));
+  return keyed(secret, "message-id", mailbox, new TextEncoder().encode(identity));
 }
 
 /** The left side of a hold key, and of a Message-ID written in place of a bad one. */

@@ -6,12 +6,6 @@ Feature: Mail is stored per mailbox
     When a message with a known sender, recipient and Message-ID is received for two mailboxes, and each mailbox pulls it
     Then each mailbox holds its own copy under its own key, the hashes in the two keys differ, and no key or row names the sender, the recipient or the Message-ID
 
-  @criterion-2
-  Scenario: The same message sent twice is kept once
-    Given a person logged in to the submission session, with a secret bound
-    When their mail app sends the same message in two connections
-    Then nothing is sent a second time, and their Sent holds one copy
-
   @criterion-3
   Scenario: A later bounce reaches the person
     Given a message a person sent, and the sending Worker with a secret bound

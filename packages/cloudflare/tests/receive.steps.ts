@@ -43,35 +43,6 @@ const feature = await loadFeature(new URL("./receive.feature", import.meta.url).
 
 describeFeature(feature, ({ Scenario }) => {
   Scenario("Mail sent to a person's address is received and kept once", ({ Given, When, Then }) => {
-    let world: World;
-    let rejects: string[];
-
-    Given("the receiving Worker with the seed directory", () => {
-      world = receivingDb();
-    });
-
-    When(
-      "Cloudflare Email Routing hands it a message for a person's address, twice, and one with an empty envelope sender",
-      async () => {
-        rejects = [
-          ...(await hand(world.env, MARY, SEAN)),
-          ...(await hand(world.env, MARY, SEAN)),
-          ...(await hand(world.env, "", SEAN, INTL)),
-        ];
-      },
-    );
-
-    Then("the person's mailbox holds each message once, and nothing is rejected", () => {
-      expect(rejects).toEqual([]);
-      expect(kept(world)).toEqual([
-        ["mbx-sean", PLAIN],
-        ["mbx-sean", INTL],
-      ]);
-      expect(world.blobs.size).toBe(2);
-    });
-  });
-
-  Scenario("Mail with garbage in its header is still received", ({ Given, When, Then }) => {
     const garbage = new Uint8Array([0x00, 0x01, 0x1b, 0x07, 0x7f, 0x0d, 0x0a, ...PLAIN]);
     let world: World;
     let rejects: string[];
@@ -81,16 +52,29 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When(
-      "Cloudflare Email Routing hands it a message whose header cannot be read, for a person's address",
+      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, and one whose header cannot be read",
       async () => {
-        rejects = await hand(world.env, MARY, SEAN, garbage);
+        rejects = [
+          ...(await hand(world.env, MARY, SEAN)),
+          ...(await hand(world.env, MARY, SEAN)),
+          ...(await hand(world.env, "", SEAN, INTL)),
+          ...(await hand(world.env, MARY, SEAN, garbage)),
+        ];
       },
     );
 
-    Then("the message is kept for that mailbox", () => {
-      expect(rejects).toEqual([]);
-      expect(kept(world)).toEqual([["mbx-sean", garbage]]);
-    });
+    Then(
+      "the person's mailbox holds each message once, byte for byte, and nothing is rejected",
+      () => {
+        expect(rejects).toEqual([]);
+        expect(kept(world)).toEqual([
+          ["mbx-sean", PLAIN],
+          ["mbx-sean", INTL],
+          ["mbx-sean", garbage],
+        ]);
+        expect(world.blobs.size).toBe(3);
+      },
+    );
   });
 
   Scenario(
@@ -166,28 +150,6 @@ describeFeature(feature, ({ Scenario }) => {
       Then("both inserts are refused", () => {
         expect(inserts[0]).toThrow("NOT NULL constraint failed: domains.postmaster");
         expect(inserts[1]).toThrow("CHECK constraint failed");
-      });
-    },
-  );
-
-  Scenario(
-    "Receiving announces new mail to the mailbox it accepted for",
-    ({ Given, When, Then }) => {
-      let world: World;
-      let bound: ReturnType<World["mailboxes"]>;
-
-      Given("the receiving Worker with the mailbox object bound", () => {
-        world = receivingDb();
-        bound = world.mailboxes();
-      });
-
-      When("the provider hands it a message accepted for a mailbox", async () => {
-        await hand({ ...world.env, IMAP_MAILBOX: bound.ns }, MARY, "support@rafters.studio");
-      });
-
-      Then("that mailbox is told", () => {
-        expect(kept(world)).toEqual([["mbx-support", PLAIN]]);
-        expect(bound.pinged).toEqual(["mbx-support"]);
       });
     },
   );

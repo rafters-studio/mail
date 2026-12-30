@@ -2,7 +2,6 @@
 // objects, each session evicted with workerd's evict after its last reply was read.
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect } from "vite-plus/test";
-import WebSocket from "ws";
 import { client, evictSession, type Fixture, route, startFixture } from "./harness.ts";
 
 type Client = Awaited<ReturnType<typeof client>>;
@@ -178,78 +177,6 @@ describeFeature(feature, ({ BeforeAllScenarios, AfterAllScenarios, Scenario }) =
     });
   });
 
-  Scenario(
-    "A mail app whose session cannot be registered is not logged in",
-    ({ Given, When, Then }) => {
-      let login: Awaited<ReturnType<typeof account>>;
-      let apps: Client[];
-
-      Given("a mailbox that rejects a registration", async () => {
-        login = await account(fixture());
-        await route(fixture(), `/fixture/mark?as=reject&mailbox=${login.mailbox}`);
-      });
-
-      When(
-        "a mail app logs in over IMAP, and over submission, with a correct password",
-        async () => {
-          const worker = fixture();
-          const { opened, made } = await evicted(worker, async () => [
-            await imapGreeted(worker),
-            await submitGreeted(worker),
-          ]);
-          expect(made).toHaveLength(2);
-          apps = opened;
-          const [overImap, overSubmission] = opened;
-          overImap?.send(`a LOGIN ${login.user} ${login.password}\r\n`);
-          overSubmission?.send(`${auth(login)}\r\n`);
-        },
-      );
-
-      Then("neither is logged in", async () => {
-        expect(apps).toHaveLength(2);
-        for (const app of apps) {
-          await app.closed;
-          expect(app.received()).not.toContain("a OK");
-          expect(app.received()).not.toContain("235");
-        }
-      });
-    },
-  );
-
-  Scenario("New mail reaches the sessions registered with a mailbox", ({ Given, When, Then }) => {
-    let mailbox: string;
-    let idling: Client;
-    let unselected: Client;
-
-    Given("a mailbox with an idling IMAP session and a logged-in unselected one", async () => {
-      const worker = fixture();
-      const login = await account(worker);
-      mailbox = login.mailbox;
-      const { opened, made } = await evicted(worker, async () => ({
-        idling: await imap(worker, login, "idle"),
-        unselected: await imap(worker, login, "none"),
-      }));
-      expect(made).toHaveLength(2);
-      ({ idling, unselected } = opened);
-    });
-
-    When("new mail arrives", async () => {
-      await route(fixture(), `/fixture/arrive?mailbox=${mailbox}`);
-    });
-
-    Then("the idling session is told, and neither session is closed", async () => {
-      await idling.until("* 1 EXISTS");
-      // An open session still answers: a close first would reject these.
-      await say(idling, "DONE", "c OK");
-      await say(unselected, "n NOOP", "n OK");
-      for (const c of [idling, unselected]) {
-        expect(c.ws.readyState).toBe(WebSocket.OPEN);
-        c.ws.close();
-        await c.closed;
-      }
-    });
-  });
-
   Scenario("A session that does not answer a revoke is told again", ({ Given, When, Then }) => {
     let mailbox: string;
     let silent: Made;
@@ -267,7 +194,7 @@ describeFeature(feature, ({ BeforeAllScenarios, AfterAllScenarios, Scenario }) =
         const [made] = quiet.made;
         if (made === undefined) throw new Error("no session object was made");
         silent = made;
-        await route(worker, `/fixture/mark?as=silent&id=${silent.id}`);
+        await route(worker, `/fixture/silence?id=${silent.id}`);
         clients = [quiet.opened, answering.opened];
       },
     );

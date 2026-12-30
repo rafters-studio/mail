@@ -1,14 +1,9 @@
 // What a person sending from a mail app does, against the session a host runs (RFC 6409 and
 // form 01a19de8): each scenario is one whole send, through the octets a client writes.
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { createServer, type Server } from "node:net";
-import { fileURLToPath } from "node:url";
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect } from "vite-plus/test";
-import { z } from "zod";
-import { createSubmission, type SubmitSession } from "../src/submit/index.ts";
-import { now } from "./env.ts";
+import { binary } from "../src/read/index.ts";
+import type { SubmitSession } from "../src/submit/index.ts";
 import { HOST, TRANSCRIPT, TRANSCRIPT_MESSAGE } from "./submit/goldens.ts";
 import { type Fake, fakePorts, logIn, say, send, sentText, session } from "./submit/harness.ts";
 
@@ -35,6 +30,8 @@ describeFeature(SUBMIT, ({ Scenario }) => {
 
       When("a mail app sends each step, once whole and once one byte at a time", async () => {
         const first = session(whole.ports);
+        // The first thing a mail app hears, before it says anything.
+        expect(binary(first.greeting())).toBe(`220 ${HOST} ESMTP\r\n`);
         for (const { client } of TRANSCRIPT.turns) replies.whole.push(await say(first, client));
         const second = session(bytewise.ports);
         for (const { client } of TRANSCRIPT.turns) {
@@ -55,61 +52,6 @@ describeFeature(SUBMIT, ({ Scenario }) => {
       });
     },
   );
-
-  Scenario("A real mail client sends through the session", ({ Given, When, Then }) => {
-    const message = `${FROM}To: mary@example.net\r\n${DATED}Bcc: hidden@example.org\r\n\r\n.lead\r\n..two\r\n`;
-    let fake: Fake;
-    let server: Server;
-    let address: { port: number };
-    let stdout = "";
-    let stderr = "";
-    let code: unknown;
-
-    Given("Python's smtplib against a local server hosting the session", async () => {
-      fake = fakePorts();
-      server = createServer((socket) => {
-        const s = createSubmission({ ports: fake.ports, hostname: HOST, now });
-        socket.write(s.greeting());
-        socket.on("data", (chunk) => {
-          void s.receive(chunk).then((reply) => {
-            socket.write(reply);
-            if (s.closed()) socket.end();
-          });
-        });
-      });
-      server.listen(0, "127.0.0.1");
-      await once(server, "listening");
-      address = z.object({ port: z.number() }).parse(server.address());
-    });
-
-    When(
-      "it logs in and sends a message with a blind copy and a line that starts with a period",
-      async () => {
-        const script = fileURLToPath(new URL("./submit/smtplib_client.py", import.meta.url));
-        const child = spawn("python3", ["-I", script, String(address.port)]);
-        child.stdout.on("data", (chunk) => (stdout += String(chunk)));
-        child.stderr.on("data", (chunk) => (stderr += String(chunk)));
-        child.stdin.end(
-          JSON.stringify({
-            from: "sean@rafters.studio",
-            to: ["mary@example.net", "hidden@example.org"],
-            message,
-          }),
-        );
-        [code] = await once(child, "close");
-        server.close();
-      },
-    );
-
-    Then("the message is accepted and handed on as written, less its blind copy", () => {
-      expect(stderr).toBe("");
-      expect(code).toBe(0);
-      expect(JSON.parse(stdout)).toEqual({});
-      expect(fake.submitted).toHaveLength(1);
-      expect(sentText(fake.submitted[0])).toBe(message.replace("Bcc: hidden@example.org\r\n", ""));
-      expect(fake.submitted[0]?.to).toEqual(["mary@example.net", "hidden@example.org"]);
-    });
-  });
 
   Scenario("Nobody sends without logging in", ({ Given, When, Then }) => {
     let fake: Fake;
@@ -160,34 +102,41 @@ describeFeature(SUBMIT, ({ Scenario }) => {
     });
   });
 
-  Scenario("Blind copies are removed, and nothing else changes", ({ Given, When, Then }) => {
-    const before = `${FROM}To: mary@example.net\r\n`;
-    const after = `${DATED}\r\nBcc: this body line stays\r\n`;
-    let fake: Fake;
-    let s: SubmitSession;
-    let reply: string;
+  Scenario(
+    "Blind copies are reached and removed, and nothing else changes",
+    ({ Given, When, Then }) => {
+      const before = `${FROM}To: mary@example.net\r\n`;
+      const after = `${DATED}\r\nBcc: this body line stays\r\n`;
+      const everyone = ["mary@example.net", "one@example.org", "two@example.org"];
+      let fake: Fake;
+      let s: SubmitSession;
+      let reply: string;
 
-    Given("a person logged in to the submission session", async () => {
-      fake = fakePorts();
-      s = session(fake.ports);
-      await logIn(s);
-    });
-
-    When("they send a message with blind copies", async () => {
-      const blind = "Bcc: one@example.org\r\nBcc: two@example.org\r\n";
-      reply = await send(s, `${before}${blind}${after}`, {
-        to: ["mary@example.net", "one@example.org", "two@example.org"],
+      Given("a person logged in to the submission session", async () => {
+        fake = fakePorts();
+        s = session(fake.ports);
+        await logIn(s);
       });
-    });
 
-    Then(
-      "the message handed on names no blind copy, and every other byte is as they sent it",
-      () => {
-        expect(reply).toBe("250 Ok\r\n");
-        expect(sentText(fake.submitted[0])).toBe(`${before}${after}`);
-      },
-    );
-  });
+      When(
+        "they send a message with blind copies to every recipient, with a line that starts with a period",
+        async () => {
+          const blind = "Bcc: one@example.org\r\nBcc: two@example.org\r\n";
+          // A client doubles the period that starts a line (RFC 5321 4.5.2).
+          reply = await send(s, `${before}${blind}${after}..lead\r\n`, { to: everyone });
+        },
+      );
+
+      Then(
+        "the message is handed on for every recipient, it names no blind copy, and every other byte is as they sent it",
+        () => {
+          expect(reply).toBe("250 Ok\r\n");
+          expect(fake.submitted[0]?.to).toEqual(everyone);
+          expect(sentText(fake.submitted[0])).toBe(`${before}${after}.lead\r\n`);
+        },
+      );
+    },
+  );
 
   Scenario(
     "A message that hides commands is refused, and the session stays in step",

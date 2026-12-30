@@ -1,7 +1,6 @@
 // Erasing's logic (FR-MAIL-053): the rules of the batch, the alarm and the sweep that the scenarios in
 // imap.feature do not show, on node:sqlite and in memory.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { messageIdHash } from "../src/keys.ts";
 import { r2Blobs } from "../src/r2.ts";
 import { clock } from "./clock.ts";
 import { box, idAt, mail, MAILBOX } from "./imap-world.ts";
@@ -242,7 +241,7 @@ describe("the sweep", () => {
     await b.object.ping();
     // Its bytes were never read, so the hash is the one the held message has.
     expect(b.rows("SELECT reason, mid_hash FROM skipped")).toEqual([
-      { reason: "held-message-id", mid_hash: await messageIdHash("secret", MAILBOX, "one@x") },
+      { reason: "held-message-id", ...b.rows("SELECT mid_hash FROM messages")[0] },
     ]);
     await b.object.alarm();
     expect(deliveries(b)).toBe(0);

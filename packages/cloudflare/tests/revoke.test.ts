@@ -123,6 +123,8 @@ describe("a registration that fails", () => {
 
     await client.frame(LOGIN);
 
+    // Never told it is logged in, not even before the close.
+    expect(client.server.text()).not.toContain("a OK");
     expect(client.server.closes).toEqual([1011]);
     expect(readState(client.state.mem.sql).size).toBe(0);
   });
@@ -134,6 +136,8 @@ describe("a registration that fails", () => {
 
     await client.frame(`AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`);
 
+    // Never told it is logged in, not even before the close.
+    expect(client.server.text()).not.toContain("235");
     expect(client.server.closes).toEqual([1011]);
     expect(readState(client.state.mem.sql).size).toBe(0);
   });

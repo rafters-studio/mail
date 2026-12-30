@@ -28,8 +28,6 @@ const count = (key) =>
 /** A constructor run, so the test can name each session object and evict it. */
 const constructed = (kind, ctx) =>
   ctx.blockConcurrencyWhile(() => count(`${kind}:${ctx.id.toString()}`));
-/** What the test marked: a mailbox that rejects registrations, or a session that never answers. */
-const marked = async (key) => (await env.FIXTURE_LOGINS.get(key)) !== null;
 
 export class ImapSession extends objects.ImapSession {
   #id;
@@ -40,7 +38,7 @@ export class ImapSession extends objects.ImapSession {
   }
   /** A session marked silent counts the revoke that reached it and never answers. */
   async revoked() {
-    if (!(await marked(`silent:${this.#id}`))) return super.revoked();
+    if ((await env.FIXTURE_LOGINS.get(`silent:${this.#id}`)) === null) return super.revoked();
     await count(`told:${this.#id}`);
     return new Promise(() => {});
   }
@@ -58,46 +56,7 @@ export class SubmitSession extends Submit {
     constructed("submit", ctx);
   }
 }
-export class ImapMailbox extends objects.ImapMailbox {
-  #id;
-  constructor(ctx, e) {
-    super(ctx, e);
-    this.#id = ctx.id.toString();
-  }
-  async #refuse() {
-    if (await marked(`reject:${this.#id}`)) throw new Error("fixture: registration rejected");
-  }
-  async register(session) {
-    await this.#refuse();
-    return super.register(session);
-  }
-  async registerSubmission(session) {
-    await this.#refuse();
-    return super.registerSubmission(session);
-  }
-}
-
-const MESSAGE =
-  "From: a@example.com\r\nTo: b@example.com\r\nSubject: fixture\r\nDate: Tue, 03 Nov 2026 12:00:00 +0000\r\nMessage-ID: <fixture@example.com>\r\nContent-Type: text/plain\r\n\r\nhello from the fixture\r\n";
-
-/** A UUIDv7-shaped delivery id, since the mailbox's pull cursor reads its millisecond prefix. */
-function deliveryId() {
-  const t = Date.now().toString(16).padStart(12, "0");
-  const r = [...crypto.getRandomValues(new Uint8Array(10))]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `${t.slice(0, 8)}-${t.slice(8)}-7${r.slice(0, 3)}-8${r.slice(3, 6)}-${r.slice(6, 18)}`;
-}
-
-/** One delivery recorded for a mailbox, as receiving records it. */
-async function seed(mailbox) {
-  await env.MAIL_BLOBS.put("fixture-blob", MESSAGE);
-  await env.MAIL_DB.prepare(
-    "INSERT OR IGNORE INTO deliveries (id, blob, mailbox, mail_from, rcpt_to, received_at, via) VALUES (?, 'fixture-blob', ?, 'a@example.com', 'b@example.com', ?, 'fixture')",
-  )
-    .bind(deliveryId(), mailbox, new Date().toISOString())
-    .run();
-}
+export const { ImapMailbox } = objects;
 
 const front = imapWorker();
 const mailbox = (name) => env.IMAP_MAILBOX.get(env.IMAP_MAILBOX.idFromName(name));
@@ -133,16 +92,6 @@ export default {
       ]);
       return Response.json(true);
     }
-    if (url.pathname === "/fixture/arrive") {
-      await seed(q.get("mailbox"));
-      await mailbox(q.get("mailbox")).ping();
-      return Response.json(true);
-    }
-    if (url.pathname === "/fixture/mark") {
-      const id = q.has("mailbox") ? env.IMAP_MAILBOX.idFromName(q.get("mailbox")) : q.get("id");
-      await env.FIXTURE_LOGINS.put(`${q.get("as")}:${id.toString()}`, "1");
-      return Response.json(true);
-    }
     if (url.pathname === "/fixture/stats") {
       await env.MAIL_DB.exec(
         "CREATE TABLE IF NOT EXISTS fixture_count (k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
@@ -152,6 +101,10 @@ export default {
     }
     if (url.pathname === "/fixture/revoke")
       return Response.json(await mailbox(q.get("mailbox")).revoke());
+    if (url.pathname === "/fixture/silence") {
+      await env.FIXTURE_LOGINS.put(`silent:${q.get("id")}`, "1");
+      return Response.json(true);
+    }
     if (url.pathname === "/fixture/evict") {
       const namespace = q.get("kind") === "submit" ? env.SUBMIT_SESSION : env.IMAP_SESSION;
       await evict(namespace.get(namespace.idFromString(q.get("id"))));

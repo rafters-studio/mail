@@ -11,6 +11,7 @@ test.each([
   ["zone minutes over 59", "Mon, 2 Mar 2026 10:00:00 +0060", "zone minutes over 59"],
   ["an hour of 24", "2 Mar 2026 24:00 +0000", "not a time of day"],
   ["a signed zone that is not four digits", "2 Mar 2026 10:00 +05", "not a date"],
+  ["a time with seconds and no zone", "Mon, 2 Mar 2026 10:00:05", "not a date"],
 ])("%s has no instant", (_rule, text, problem) => {
   expect(readDate(text)).toEqual({ instant: null, problem });
 });

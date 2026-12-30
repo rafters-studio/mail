@@ -7,9 +7,8 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { imapWorker, type NamespaceOf, type SessionStub } from "../src/index.ts";
-import { messageIdHash } from "../src/keys.ts";
 import { clock } from "./clock.ts";
-import { idAt, mail, MAILBOX, UpgradeResponse, world } from "./imap-world.ts";
+import { idAt, mail, UpgradeResponse, world } from "./imap-world.ts";
 
 // A 25 MiB message read in a child process takes seconds, and sampling its peak the longest.
 vi.setConfig({ testTimeout: 120_000 });
@@ -102,9 +101,6 @@ const heapPeak = z.object({
 const FEATURE = await loadFeature(new URL("./imap.feature", import.meta.url).pathname);
 
 describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) => {
-  // Scenario 22 reads the mailbox scenario 20 filled, in the same child process.
-  let hostile: z.output<typeof pulled>;
-
   BeforeEachScenario(() => {
     vi.stubGlobal("Response", UpgradeResponse);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -152,7 +148,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     );
 
     Then(
-      "both apps are told of every delivery that can be read, each once, and none is lost",
+      "both apps are told of every delivery that can be read, each once, none is lost, and a revoke would still reach both",
       async () => {
         const ids = ["earlier@x", "first@x", "later@x", "second@x"];
         const told = [
@@ -166,6 +162,9 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(told.at(-1)).toBe(4);
         await idler.frame("DONE\r\n");
         expect((await messageIds(idler)).toSorted()).toEqual(ids);
+        // Read before the second app selects, which would register it again.
+        expect([...w.mailboxState.mem.sql.exec("SELECT name FROM sessions")]).toHaveLength(2);
+        expect([idler, second].map((c) => c.server.closes)).toEqual([[], []]);
         expect(await say(second, "b SELECT INBOX\r\n")).toContain("* 4 EXISTS");
         expect((await messageIds(second)).toSorted()).toEqual(ids);
         expect(
@@ -214,39 +213,6 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       },
     );
   });
-
-  Scenario(
-    "A mail app not yet told of an expunge still reads the message",
-    ({ Given, When, Then }) => {
-      let w: World;
-      let one: Connection;
-      let other: Connection;
-      let fetched: string;
-
-      Given("two mail apps with the same INBOX selected", async () => {
-        w = world();
-        w.deliver(idAt(T, 1), mail("kept@x", "still here"));
-        one = await app(w, "selected");
-        other = await app(w, "selected");
-      });
-
-      When("one expunges a message, and the other, not yet told, fetches it", async () => {
-        await one.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\ne EXPUNGE\r\n");
-        await w.mailboxState.settled();
-        fetched = await say(other, "d FETCH 1 (BODY.PEEK[TEXT])\r\n");
-      });
-
-      Then(
-        "the fetch answers with the message, and a fresh SELECT no longer shows it",
-        async () => {
-          expect(fetched).toBe(
-            "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\nd OK FETCH completed\r\n",
-          );
-          expect(await say(other, "e SELECT INBOX\r\n")).toContain("* 0 EXISTS");
-        },
-      );
-    },
-  );
 
   Scenario(
     "A mail app's conversation continues after its connection's object is evicted",
@@ -348,31 +314,6 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     },
   );
 
-  Scenario("An idling mail app hears new mail", ({ Given, When, Then }) => {
-    let w: World;
-    let c: Connection;
-    let from: number;
-
-    Given(
-      "a mail app logged in through the IMAP Worker, with INBOX selected and idling",
-      async () => {
-        w = world();
-        c = await app(w, "idling");
-        from = c.server.text().length;
-      },
-    );
-
-    When("new mail reaches its mailbox", async () => {
-      w.deliver(idAt(T, 1), mail("new@x"));
-      await w.mailbox().ping();
-      await w.mailboxState.settled();
-    });
-
-    Then("the app is told", () => {
-      expect(c.server.text().slice(from)).toBe("* 1 EXISTS\r\n");
-    });
-  });
-
   Scenario("Only the bridge reaches an IMAP session", ({ Given, When, Then }) => {
     const reached: unknown[] = [];
     let env: { IMAP_SESSION: NamespaceOf<SessionStub>; BRIDGE_SECRET: string };
@@ -419,43 +360,64 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     });
   });
 
-  Scenario("A hostile message does not stop a person's mailbox", ({ Given, When, Then }) => {
-    Given(
-      "a mailbox under a 128 MB heap holding a 25 MiB delivery of each hostile shape, and a good delivery after them",
-      () => {
-        // heap-pull.ts delivers them to the mailbox in its child process.
-      },
-    );
+  Scenario(
+    "Hostile mail at the limit stops neither a person's mailbox nor the app that reads it",
+    ({ Given, When, Then }) => {
+      let hostile: z.output<typeof pulled>;
 
-    When("a mail app logs in and selects INBOX", async () => {
-      hostile = await child(pulled, "--max-old-space-size=128", "heap-pull.ts");
-    });
-
-    Then("the mailbox opens, and the good delivery is there", async () => {
-      expect(hostile.selected).toContain("* 5 EXISTS\r\n");
-      expect(hostile.selected).toContain("A2 OK [READ-WRITE] SELECT completed\r\n");
-      // The mailbox holds each Message-ID as its keyed hash (FR-MAIL-052).
-      const ids = ["fields@x.test", "folded@x.test", "parts@x.test", "empty@x.test", "good@x"];
-      expect(hostile.held).toEqual(
-        await Promise.all(ids.map((id) => messageIdHash("secret", MAILBOX, id))),
+      Given(
+        "a mailbox under a 128 MB heap holding a 25 MiB delivery of each hostile shape, and a good delivery after them",
+        () => {
+          // heap-pull.ts delivers them to the mailbox in its child process.
+        },
       );
-    });
-  });
+
+      When("a mail app logs in, selects INBOX and fetches each hostile message whole", async () => {
+        hostile = await child(pulled, "--max-old-space-size=128", "heap-pull.ts");
+      });
+
+      Then(
+        "the mailbox opens with the good delivery in it, and every fetch is answered with the stored octets",
+        () => {
+          expect(hostile.selected).toContain("* 5 EXISTS\r\n");
+          expect(hostile.selected).toContain("A2 OK [READ-WRITE] SELECT completed\r\n");
+          expect(hostile.held).toEqual([0, 1, 2, 3, 4].map((n) => idAt(0x019cafbf0000 + n, n)));
+          expect(hostile.fetched).toEqual(
+            ["fields", "folded", "parts", "empty"].map((shape) => ({
+              shape,
+              completed: true,
+              same: true,
+            })),
+          );
+        },
+      );
+    },
+  );
 
   Scenario("A mail app opens a message at the provider's 25 MiB limit", ({ Given, When, Then }) => {
-    const asked = ["BODYSTRUCTURE", "BODY.PEEK[HEADER]", "BODY.PEEK[2]", "BODY.PEEK[]<0.65536>"];
+    const asked = [
+      "BODYSTRUCTURE",
+      "BODY.PEEK[HEADER]",
+      "BODY.PEEK[2]",
+      "BODY.PEEK[]<0.65536>",
+      "BODY.PEEK[]",
+    ];
+    // What is measured for the peak: the attachment whole, by part and by partial range.
+    const measured = ["BODY.PEEK[]", "BODY.PEEK[2]", "BODY.PEEK[]<0.65536>"];
     let plain: z.output<typeof heapFetch>;
     let attachment: z.output<typeof heapFetch>;
+    const peaks: z.output<typeof heapPeak>[] = [];
+    let octets: string;
 
     Given(
-      "a mailbox under a 128 MB heap holding a 25 MiB message of plain text and one with a large attachment",
+      "a mailbox holding a 25 MiB message of plain text and one with a large attachment",
       () => {
-        // heap-fetch.ts holds each in a mailbox of its own child process.
+        // heap-fetch.ts and heap-peak.ts hold each in a mailbox of its own child process.
       },
     );
 
     When(
-      "a mail app fetches the first whole, and the structure, header, a part and a partial range of the second",
+      "a mail app fetches the first whole, and of the second the structure, the header, a part, a partial range and the whole",
       async () => {
         plain = await child(
           heapFetch,
@@ -471,71 +433,37 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
           "attachment",
           ...asked,
         );
+        for (const item of measured) {
+          peaks.push(await child(heapPeak, "--expose-gc", "heap-peak.ts", "attachment", item));
+        }
+        ({ stdout: octets } = await promisify(execFile)(process.execPath, [
+          "--max-old-space-size=50",
+          new URL("../../core/tests/heap-octets.ts", import.meta.url).pathname,
+        ]));
       },
     );
 
-    Then("every fetch is answered with the stored octets", () => {
-      expect(plain.total).toBeGreaterThanOrEqual(25 * MIB);
-      expect(plain.results).toEqual([
-        { item: "BODY[]", completed: true, size: plain.total, leading: true, part: false },
-      ]);
-      expect(attachment.results.map((r) => [r.item, r.completed])).toEqual(
-        asked.map((item) => [item, true]),
-      );
-      // The header and the partial are the message's own first octets.
-      expect(attachment.results[1]).toMatchObject({ leading: true });
-      expect(attachment.results[1]?.size).toBeGreaterThan(0);
-      expect(attachment.results[3]).toMatchObject({ size: 65536, leading: true });
-      // The part is the attachment's own range of the stored message, which is nearly all of it.
-      expect(attachment.results[2]).toMatchObject({ part: true });
-      expect(attachment.results[2]?.size).toBeGreaterThan(24 * MIB);
-    });
-  });
-
-  Scenario("A mail app can read a hostile message at the limit", ({ Given, When, Then }) => {
-    Given("the same mailbox holding 25 MiB messages of each hostile shape", () => {
-      expect(hostile.held).toHaveLength(5);
-    });
-
-    When("a mail app fetches each whole", () => {
-      // heap-pull.ts fetched each in the child process that holds the mailbox.
-    });
-
-    Then("every fetch is answered", () => {
-      expect(hostile.fetched).toEqual(
-        ["fields", "folded", "parts", "empty"].map((shape) => ({
-          shape,
-          completed: true,
-          same: true,
-        })),
-      );
-    });
-  });
-
-  Scenario("A fetch does not copy the message", ({ Given, When, Then }) => {
-    const items = ["BODY.PEEK[]", "BODY.PEEK[2]", "BODY.PEEK[]<0.65536>"];
-    const peaks: z.output<typeof heapPeak>[] = [];
-    let octets: string;
-
-    Given("a mailbox holding a 25 MiB message", () => {
-      // heap-peak.ts holds a message with one large attachment, in its child process.
-    });
-
-    When("a mail app fetches it whole, by part and by partial range", async () => {
-      for (const item of items) {
-        peaks.push(await child(heapPeak, "--expose-gc", "heap-peak.ts", "attachment", item));
-      }
-      ({ stdout: octets } = await promisify(execFile)(process.execPath, [
-        "--max-old-space-size=50",
-        new URL("../../core/tests/heap-octets.ts", import.meta.url).pathname,
-      ]));
-    });
-
     Then(
-      "every fetch is answered, and the heap and its ArrayBuffers together stay under 100 MB",
+      "every fetch is answered with the stored octets, under a 128 MB heap, and for the whole, the part and the range of the second the heap and its ArrayBuffers together stay under 100 MB",
       () => {
+        expect(plain.total).toBeGreaterThanOrEqual(25 * MIB);
+        expect(plain.results).toEqual([
+          { item: "BODY[]", completed: true, size: plain.total, leading: true, part: false },
+        ]);
+        expect(attachment.results.map((r) => [r.item, r.completed])).toEqual(
+          asked.map((item) => [item, true]),
+        );
+        // The header and the partial are the message's own first octets.
+        expect(attachment.results[1]).toMatchObject({ leading: true });
+        expect(attachment.results[1]?.size).toBeGreaterThan(0);
+        expect(attachment.results[3]).toMatchObject({ size: 65536, leading: true });
+        // The part is the attachment's own range of the stored message, which is nearly all of it.
+        expect(attachment.results[2]).toMatchObject({ part: true });
+        expect(attachment.results[2]?.size).toBeGreaterThan(24 * MIB);
+        expect(attachment.results[4]).toMatchObject({ size: attachment.total, leading: true });
+
         expect(peaks.map((p) => [p.item, p.completed, p.same])).toEqual(
-          items.map((item) => [item, true, true]),
+          measured.map((item) => [item, true, true]),
         );
         expect(peaks[0]?.size).toBeGreaterThanOrEqual(25 * MIB);
         expect(peaks[1]?.size).toBeGreaterThan(24 * MIB);
@@ -606,42 +534,47 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
   );
 
   Scenario(
-    "A message a person un-deletes survives another app closing the mailbox",
+    "Messages a person un-deletes survive the app that marked them, which has not heard",
     ({ Given, When, Then }) => {
       let w: World;
       let first: Connection;
-      let second: Connection;
       let closed: string;
 
       Given(
-        "a person's INBOX open in two mail apps, and a message the person marked deleted in the first",
+        "a person's INBOX open in two mail apps, with two messages marked deleted in the first and un-deleted in the second",
         async () => {
           w = world();
-          w.deliver(idAt(T, 1), mail("kept@x", "still here"));
+          w.deliver(idAt(T, 1), mail("opened@x", "still here"));
+          w.deliver(idAt(T + 1, 2), mail("unopened@x", "here too"));
           first = await app(w, "selected");
-          await first.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\n");
-          second = await app(w, "selected");
+          await first.frame("d STORE 1:2 +FLAGS.SILENT (\\Deleted)\r\n");
+          const second = await app(w, "selected");
+          await second.frame("d STORE 1:2 -FLAGS.SILENT (\\Deleted)\r\n");
+          await w.mailboxState.settled();
         },
       );
 
       When(
-        "they take the mark off in the second, and the first closes the mailbox without having heard of it",
+        "the first, which has not heard, opens one of them and then closes the mailbox",
         async () => {
-          await second.frame("d STORE 1 -FLAGS.SILENT (\\Deleted)\r\n");
-          closed = await say(first, "e CLOSE\r\n");
+          await first.frame("e FETCH 1 (BODY[])\r\n");
+          closed = await say(first, "f CLOSE\r\n");
           await w.mailboxState.settled();
         },
       );
 
       Then(
-        "a fresh SELECT shows the message, and it can still be read once the erase window has passed",
+        "a fresh SELECT shows both, neither is marked deleted, and both can still be read once the erase window has passed",
         async () => {
-          expect(closed).toBe("e OK CLOSE completed\r\n");
+          expect(closed).toBe("f OK CLOSE completed\r\n");
           const fresh = await app(w, "logged-in");
-          expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
+          expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 2 EXISTS");
+          expect(await say(fresh, "g FETCH 1:2 (FLAGS)\r\n")).toBe(
+            "* 1 FETCH (FLAGS (\\Seen))\r\n* 2 FETCH (FLAGS ())\r\ng OK FETCH completed\r\n",
+          );
           await pass(w, 36 * 60_000);
-          expect(await say(fresh, "f FETCH 1 (BODY.PEEK[TEXT])\r\n")).toBe(
-            "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\nf OK FETCH completed\r\n",
+          expect(await say(fresh, "h FETCH 1:2 (BODY.PEEK[TEXT])\r\n")).toBe(
+            "* 1 FETCH (BODY[TEXT] {12}\r\nstill here\r\n)\r\n* 2 FETCH (BODY[TEXT] {10}\r\nhere too\r\n)\r\nh OK FETCH completed\r\n",
           );
         },
       );
@@ -685,41 +618,36 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
   );
 
   Scenario(
-    "A message a person un-deletes stays un-deleted when the other app opens it",
+    "Different mail under one Message-ID reaches the person, and a copy of the same mail does not",
     ({ Given, When, Then }) => {
       let w: World;
-      let first: Connection;
-      let closed: string;
+      let c: Connection;
 
-      Given(
-        "a person's INBOX open in two mail apps, with a message marked deleted in the first and un-deleted in the second",
-        async () => {
-          w = world();
-          w.deliver(idAt(T, 1), mail("kept@x"));
-          first = await app(w, "selected");
-          await first.frame("d STORE 1 +FLAGS.SILENT (\\Deleted)\r\n");
-          const second = await app(w, "selected");
-          await second.frame("d STORE 1 -FLAGS.SILENT (\\Deleted)\r\n");
-          await w.mailboxState.settled();
-        },
-      );
+      Given("a person's INBOX holding a message", async () => {
+        clock.set(T);
+        w = world();
+        w.deliver(idAt(T, 1), mail("one@x", "the first"));
+        c = await app(w, "selected");
+      });
 
       When(
-        "the first, which has not heard, opens the message and then closes the mailbox",
+        "a second message arrives with the same Message-ID and another Date, and then a mailing-list copy of the first",
         async () => {
-          await first.frame("e FETCH 1 (BODY[])\r\n");
-          closed = await say(first, "f CLOSE\r\n");
-          await w.mailboxState.settled();
+          w.deliver(idAt(T + 1, 2), mail("one@x", "the second", "Tue, 3 Mar 2026 09:00:00 +0000"));
+          w.deliver(idAt(T + 2, 3), mail("one@x", "the first\r\n-- \r\nthe list"));
+          await w.mailbox().ping();
+          await pass(w, 0);
         },
       );
 
-      Then("a fresh SELECT shows the message, and it is not marked deleted", async () => {
-        expect(closed).toBe("f OK CLOSE completed\r\n");
-        const fresh = await app(w, "logged-in");
-        expect(await say(fresh, "b SELECT INBOX\r\n")).toContain("* 1 EXISTS");
-        expect(await say(fresh, "g FETCH 1 (FLAGS)\r\n")).toBe(
-          "* 1 FETCH (FLAGS (\\Seen))\r\ng OK FETCH completed\r\n",
-        );
+      Then("the person sees both messages once each, and nothing is kept of the copy", async () => {
+        await c.frame("n NOOP\r\n");
+        const read = await say(c, "f FETCH 1:* (BODY.PEEK[TEXT])\r\n");
+        expect([...read.matchAll(/\{\d+\}\r\n(.*)\r\n/g)].map((m) => m[1])).toEqual([
+          "the first",
+          "the second",
+        ]);
+        expect([w.blobs.size, deliveries(w)]).toEqual([2, 2]);
       });
     },
   );
@@ -730,6 +658,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       let w: World;
       let first: Connection;
       let second: Connection;
+      let read: string;
 
       Given(
         "a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change",
@@ -744,17 +673,22 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       );
 
       When(
-        "the person expunges two of them in their mail app, and the window passes on the mailbox's clock",
+        "the person expunges two of them in their mail app, the second app reads one of the two, and the window passes on the mailbox's clock",
         async () => {
           await expunge(w, first, "1:2");
           expect(w.blobs.size).toBe(3);
+          read = await say(second, "e FETCH 1 (BODY.PEEK[])\r\n");
           await pass(w, 36 * 60_000);
         },
       );
 
       Then(
-        "their bytes and rows are gone, the second app's FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back",
+        "the second app was given that message whole, their bytes and rows are then gone, its FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back",
         async () => {
+          const whole = new TextDecoder().decode(mail("1@x"));
+          expect(read).toBe(
+            `* 1 FETCH (BODY[] {${whole.length}}\r\n${whole})\r\ne OK FETCH completed\r\n`,
+          );
           expect([w.blobs.size, deliveries(w)]).toEqual([1, 1]);
           expect(await say(second, "f FETCH 1 (BODY.PEEK[])\r\n")).toBe(
             "f NO requested messages no longer exist\r\n",

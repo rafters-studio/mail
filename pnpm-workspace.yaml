@@ -22,5 +22,3 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - "@rafters/toolchain"
-  - "@rafters/platform-auth@0.3.0"
-  - "@rafters/platform-contracts@0.3.0"

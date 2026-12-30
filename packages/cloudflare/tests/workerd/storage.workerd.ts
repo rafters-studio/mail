@@ -155,30 +155,6 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     },
   );
 
-  Scenario("The same message sent twice is kept once", ({ Given, When, Then }) => {
-    const sean = person();
-    const to = "mary@example.net";
-    const message = written(sean.address, to, `id-${hex(12)}@${sean.domain}`);
-
-    Given("a person logged in to the submission session, with a secret bound", async () => {
-      worker = await started([sean], SECRET);
-    });
-
-    When("their mail app sends the same message in two connections", async () => {
-      await submit(fixture(), sean, to, message);
-      await submit(fixture(), sean, to, message);
-    });
-
-    Then("nothing is sent a second time, and their Sent holds one copy", async () => {
-      const sent = `${sean.mailbox}/Sent`;
-      const all = await stored(fixture(), [sent]);
-      expect(all.handed).toBe(1);
-      expect(all.boxes[sent]?.["messages"]).toHaveLength(1);
-      expect(all.objects).toHaveLength(1);
-      expect(all.objects[0]?.key.startsWith(`${sent}/`)).toBe(true);
-    });
-  });
-
   Scenario("A later bounce reaches the person", ({ Given, When, Then }) => {
     const sean = person();
     const to = "nobody@example.net";
