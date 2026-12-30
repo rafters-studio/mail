@@ -1,4 +1,4 @@
-// A test fixture on local workerd: the real objects, with what a test needs to name, mark and count them.
+// A test fixture on local workerd: the real objects, with what a test needs to name and count them.
 import { EmailMessage } from "cloudflare:email";
 import { DurableObject, env } from "cloudflare:workers";
 import { imapObjects, imapWorker, submitObject } from "../../../src/index.ts";
@@ -28,21 +28,10 @@ const count = (key) =>
 /** A constructor run, so the test can name each session object and evict it. */
 const constructed = (kind, ctx) =>
   ctx.blockConcurrencyWhile(() => count(`${kind}:${ctx.id.toString()}`));
-/** What the test marked: a mailbox that rejects registrations, or a session that never answers. */
-const marked = async (key) => (await env.FIXTURE_LOGINS.get(key)) !== null;
-
 export class ImapSession extends objects.ImapSession {
-  #id;
   constructor(ctx, e) {
     super(ctx, e);
-    this.#id = ctx.id.toString();
     constructed("imap", ctx);
-  }
-  /** A session marked silent counts the revoke that reached it and never answers. */
-  async revoked() {
-    if (!(await marked(`silent:${this.#id}`))) return super.revoked();
-    await count(`told:${this.#id}`);
-    return new Promise(() => {});
   }
 }
 export class SubmitSession extends Submit {
@@ -58,24 +47,7 @@ export class SubmitSession extends Submit {
     constructed("submit", ctx);
   }
 }
-export class ImapMailbox extends objects.ImapMailbox {
-  #id;
-  constructor(ctx, e) {
-    super(ctx, e);
-    this.#id = ctx.id.toString();
-  }
-  async #refuse() {
-    if (await marked(`reject:${this.#id}`)) throw new Error("fixture: registration rejected");
-  }
-  async register(session) {
-    await this.#refuse();
-    return super.register(session);
-  }
-  async registerSubmission(session) {
-    await this.#refuse();
-    return super.registerSubmission(session);
-  }
-}
+export const { ImapMailbox } = objects;
 
 const MESSAGE =
   "From: a@example.com\r\nTo: b@example.com\r\nSubject: fixture\r\nDate: Tue, 03 Nov 2026 12:00:00 +0000\r\nMessage-ID: <fixture@example.com>\r\nContent-Type: text/plain\r\n\r\nhello from the fixture\r\n";
@@ -136,11 +108,6 @@ export default {
     if (url.pathname === "/fixture/arrive") {
       await seed(q.get("mailbox"));
       await mailbox(q.get("mailbox")).ping();
-      return Response.json(true);
-    }
-    if (url.pathname === "/fixture/mark") {
-      const id = q.has("mailbox") ? env.IMAP_MAILBOX.idFromName(q.get("mailbox")) : q.get("id");
-      await env.FIXTURE_LOGINS.put(`${q.get("as")}:${id.toString()}`, "1");
       return Response.json(true);
     }
     if (url.pathname === "/fixture/stats") {

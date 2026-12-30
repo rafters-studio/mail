@@ -1,4 +1,4 @@
-// Scenarios 20 and 22 of imap.feature, in a child process with a 128 MB heap: a mailbox pulls a 25 MiB
+// Scenario 20 of imap.feature, in a child process with a 128 MB heap: a mailbox pulls a 25 MiB
 // delivery of each hostile shape and a good one after them; a mail app logs in, selects INBOX and
 // fetches each hostile message whole. It says what SELECT answered, which messages the mailbox holds,
 // and how each fetch ended.

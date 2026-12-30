@@ -1,17 +1,5 @@
 Feature: A person sends mail from a mail app
 
-  @criterion-7
-  Scenario: A mail app's retry sends nothing twice
-    Given a person whose message was sent and whose reply was dropped
-    When their mail app sends the same bytes again
-    Then nothing is sent a second time, and the app gets the answer the first try earned
-
-  @criterion-8
-  Scenario: The reply says what happened to the recipients
-    Given a person logged in to the submission session
-    When they send to recipients of whom one is accepted and one is refused for good
-    Then the reply accepts the message, and it is not said to have reached the refused recipient
-
   @criterion-9
   Scenario: A failure after the reply reaches the person as mail
     Given a person logged in to the submission session

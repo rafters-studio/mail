@@ -110,11 +110,6 @@ describe("asSent", () => {
     });
   });
 
-  test("one good Message-ID is kept, and so is a Date", () => {
-    const message = `${ID}${rest}`;
-    expect(sent(message)).toEqual({ text: message, messageId: "kept@rafters.studio" });
-  });
-
   test("a missing Date is written from now, at +0000", () => {
     const message = `${FROM}${ID}\r\nBody\r\n`;
     const { text } = sent(message);

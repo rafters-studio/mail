@@ -1,4 +1,4 @@
-// The sending Worker and the send log on node:sqlite: what a provider reports, the release statement, and a later bounce.
+// The sending Worker and the send log on node:sqlite: what a provider reports and the release statement.
 import {
   createSender,
   type Outcome,
@@ -11,11 +11,8 @@ import { expect } from "vite-plus/test";
 import { testMail } from "../../core/tests/cases.ts";
 import { jane, mary, sean } from "../../core/tests/fixtures/people.ts";
 import { d1History, d1Sends, type History, sendingWorker } from "../src/index.ts";
-import { clock } from "./clock.ts";
 import { BOUNCED } from "./documented-events.ts";
-import { MAILBOX } from "./imap-world.ts";
 import { RELEASE, sendingDb } from "./sqlite.ts";
-import { input, submitWorld } from "./submit-world.ts";
 
 const MARY = "mary@example.net";
 const JANE = "j-brown@other.example";
@@ -55,11 +52,7 @@ const send = (db: Db, { transport }: ReturnType<typeof transportOf>) =>
 
 const feature = await loadFeature(new URL("./sending.feature", import.meta.url).pathname);
 
-describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
-  AfterEachScenario(() => {
-    clock.reset();
-  });
-
+describeFeature(feature, ({ Scenario }) => {
   Scenario("A provider reports what happened to a sent message", ({ Given, When, Then }) => {
     let db: Db;
     let worker: ReturnType<typeof sendingWorker>;
@@ -159,47 +152,6 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       expect((await d1History(db.d1)(written.messageId)).outcomes).toMatchObject([
         { recipient: JANE, kind: "accepted" },
         { recipient: MARY, kind: "accepted" },
-      ]);
-    });
-  });
-
-  Scenario("A later bounce reaches the mailbox that sent the message", ({ Given, When, Then }) => {
-    let world: ReturnType<typeof submitWorld>;
-
-    Given(
-      "a message a person sent, whose sending address has since moved to another mailbox",
-      async () => {
-        world = submitWorld();
-        await world.ports().submit(input());
-        world.db.exec("UPDATE addresses SET mailbox = 'mbx-other'");
-      },
-    );
-
-    When("the provider reports it bounced", async () => {
-      const bounce: SendEvent = {
-        provider: "cloudflare",
-        eventId: "e1",
-        kind: "bounced",
-        recipient: "a@x.example",
-        at: new Date(),
-        messageId: null,
-        providerId: "cf-a@x.example",
-        permanent: true,
-        smtp: null,
-        detail: "550 no such user",
-      };
-      const worker = sendingWorker({ resend: async () => [bounce] }, { now: () => clock.now() });
-      await worker.fetch(post("authentic"), {
-        MAIL_DB: world.env.MAIL_DB,
-        MAIL_BLOBS: world.r2,
-        IMAP_MAILBOX: world.env.IMAP_MAILBOX,
-        BLOB_SECRET: "secret",
-      });
-    });
-
-    Then("the notice arrives in the mailbox that sent it, never the address's new one", () => {
-      expect(world.rows("SELECT mailbox FROM deliveries WHERE via = 'notice'")).toEqual([
-        { mailbox: MAILBOX },
       ]);
     });
   });

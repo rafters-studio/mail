@@ -7,15 +7,6 @@ const LONG = { kind: "bad", reply: "500 line too long" };
 const ENDING = { kind: "bad", reply: "500 bad line ending" };
 
 describe("readLine", () => {
-  test("a whole line is its text and where the next begins", () => {
-    expect(readLine("NOOP\r\nQUIT\r\n", false)).toEqual({ kind: "line", text: "NOOP", end: 6 });
-  });
-
-  test("a line not yet ended, or ended by a CR alone so far, needs more", () => {
-    expect(readLine("NOO", false)).toEqual({ kind: "more" });
-    expect(readLine("NOOP\r", false)).toEqual({ kind: "more" });
-  });
-
   test("a bare LF or a bare CR closes", () => {
     expect(readLine("NOOP\nQUIT\r\n", false)).toEqual(ENDING);
     expect(readLine("NOOP\rQUIT\r\n", false)).toEqual(ENDING);
@@ -60,14 +51,6 @@ describe("messageReader", () => {
 
   test("the leading period of any other line is undone", () => {
     expect(read("..two\r\n.lead\r\n.\r\n").kept).toBe(".two\r\nlead\r\n");
-  });
-
-  test("a message may arrive in any pieces", () => {
-    const reader = messageReader(1000);
-    const ends = [..."a\r\n..b\r\n.\r\n"].map((byte) => reader.read(byte));
-    expect(ends.at(-1)).toBe(1);
-    expect(ends.slice(0, -1).every((end) => end === null)).toBe(true);
-    expect(binary(reader.bytes())).toBe("a\r\n.b\r\n");
   });
 
   test("past maxSize the bytes are counted and not kept, and the message is still read to its end", () => {

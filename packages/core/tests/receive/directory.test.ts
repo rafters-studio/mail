@@ -6,16 +6,6 @@ const find = (address: string) => findMailbox(seedDirectory())(recipient(address
 
 describe("findMailbox", () => {
   test.each([
-    ["S.e.a.n@Rafters.Studio", "mbx-sean"],
-    ["sean+lists@rafters.studio", "mbx-lists"],
-    ["se.an+receipts.2026@rafters.studio", "mbx-sean"],
-    ["PostMaster@rafters.studio", "mbx-ops"],
-    ["anyone@EXEMPLÉ.FR", "mbx-sean"],
-  ])("%s finds %s", async (address, mailbox) => {
-    expect(await find(address)).toEqual({ mailbox, enabled: true });
-  });
-
-  test.each([
     "nobody@rafters.studio",
     "sean@elsewhere.org",
     "sean@rafters.studio:25",

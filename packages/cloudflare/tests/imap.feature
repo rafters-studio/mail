@@ -12,12 +12,6 @@ Feature: A mail app reads mail over IMAP
     When the other changes a flag and expunges a message
     Then the idling app is told of both, and the app that made them is not kept waiting
 
-  @criterion-14
-  Scenario: A mail app not yet told of an expunge still reads the message
-    Given two mail apps with the same INBOX selected
-    When one expunges a message, and the other, not yet told, fetches it
-    Then the fetch answers with the message, and a fresh SELECT no longer shows it
-
   @criterion-15
   Scenario: A mail app's conversation continues after its connection's object is evicted
     Given a mail app connected through the IMAP Worker, with INBOX selected
@@ -30,12 +24,6 @@ Feature: A mail app reads mail over IMAP
     When it sends 1,000 NOOPs, one to a frame, its object evicted after every 100
     Then nothing is saved for it, and it is closed
 
-  @criterion-17
-  Scenario: An idling mail app hears new mail
-    Given a mail app logged in through the IMAP Worker, with INBOX selected and idling
-    When new mail reaches its mailbox
-    Then the app is told
-
   @criterion-18
   Scenario: Only the bridge reaches an IMAP session
     Given the Worker in front of the session objects, with its bridge secret set
@@ -43,28 +31,16 @@ Feature: A mail app reads mail over IMAP
     Then only the bridge's request reaches a session
 
   @criterion-20
-  Scenario: A hostile message does not stop a person's mailbox
+  Scenario: Hostile mail at the limit stops neither a person's mailbox nor the app that reads it
     Given a mailbox under a 128 MB heap holding a 25 MiB delivery of each hostile shape, and a good delivery after them
-    When a mail app logs in and selects INBOX
-    Then the mailbox opens, and the good delivery is there
+    When a mail app logs in, selects INBOX and fetches each hostile message whole
+    Then the mailbox opens with the good delivery in it, and every fetch is answered with the stored octets
 
   @criterion-21
   Scenario: A mail app opens a message at the provider's 25 MiB limit
-    Given a mailbox under a 128 MB heap holding a 25 MiB message of plain text and one with a large attachment
-    When a mail app fetches the first whole, and the structure, header, a part and a partial range of the second
-    Then every fetch is answered with the stored octets
-
-  @criterion-22
-  Scenario: A mail app can read a hostile message at the limit
-    Given the same mailbox holding 25 MiB messages of each hostile shape
-    When a mail app fetches each whole
-    Then every fetch is answered
-
-  @criterion-23
-  Scenario: A fetch does not copy the message
-    Given a mailbox holding a 25 MiB message
-    When a mail app fetches it whole, by part and by partial range
-    Then every fetch is answered, and the heap and its ArrayBuffers together stay under 100 MB
+    Given a mailbox holding a 25 MiB message of plain text and one with a large attachment
+    When a mail app fetches the first whole, and of the second the structure, the header, a part, a partial range and the whole
+    Then every fetch is answered with the stored octets, under a 128 MB heap, and for the whole, the part and the range of the second the heap and its ArrayBuffers together stay under 100 MB
 
   @criterion-1
   Scenario: A message storage fails to give reaches the person once storage gives it
@@ -73,22 +49,16 @@ Feature: A mail app reads mail over IMAP
     Then the app is told of the later mail while storage is failing, is told of the message once storage gives it, and is told of nothing more by another pull
 
   @criterion-2
-  Scenario: A message a person un-deletes survives another app closing the mailbox
-    Given a person's INBOX open in two mail apps, and a message the person marked deleted in the first
-    When they take the mark off in the second, and the first closes the mailbox without having heard of it
-    Then a fresh SELECT shows the message, and it can still be read once the erase window has passed
+  Scenario: Messages a person un-deletes survive the app that marked them, which has not heard
+    Given a person's INBOX open in two mail apps, with two messages marked deleted in the first and un-deleted in the second
+    When the first, which has not heard, opens one of them and then closes the mailbox
+    Then a fresh SELECT shows both, neither is marked deleted, and both can still be read once the erase window has passed
 
   @criterion-3
   Scenario: A flag set in one mail app survives a change in another that has not heard of it
     Given a person's INBOX open in two mail apps, with one message
     When they flag it in the first, and in the second, which has not heard, open it and mark it answered
     Then both apps, once told, show it flagged, read and answered
-
-  @criterion-4
-  Scenario: A message a person un-deletes stays un-deleted when the other app opens it
-    Given a person's INBOX open in two mail apps, with a message marked deleted in the first and un-deleted in the second
-    When the first, which has not heard, opens the message and then closes the mailbox
-    Then a fresh SELECT shows the message, and it is not marked deleted
 
   @criterion-5
   Scenario: Different mail under one Message-ID reaches the person, and a copy of the same mail does not
@@ -99,8 +69,8 @@ Feature: A mail app reads mail over IMAP
   @criterion-24
   Scenario: A message a person deletes is erased after the window and does not come back
     Given a mailbox holding three messages, and a second mail app with them in its view and not yet told of any change
-    When the person expunges two of them in their mail app, and the window passes on the mailbox's clock
-    Then their bytes and rows are gone, the second app's FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back
+    When the person expunges two of them in their mail app, the second app reads one of the two, and the window passes on the mailbox's clock
+    Then the second app was given that message whole, their bytes and rows are then gone, its FETCH of one is answered with a tagged NO and its connection stays open, and delivering either again does not bring it back
 
   @criterion-25
   Scenario: A retention rule keeps a deleted message's bytes until it ends

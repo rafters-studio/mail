@@ -1,4 +1,4 @@
-// Scenario 23 of imap.feature (FR-MAIL-047-c2), in a child process: the real session over the real mailbox object runs one FETCH,
+// Scenario 21 of imap.feature (FR-MAIL-047-c2), in a child process: the real session over the real mailbox object runs one FETCH,
 // and the peak of heapUsed plus arrayBuffers is what it reports. R2 is a file, since on the deployment
 // the blob is not in the session's memory. Each sample calls gc() first, so live memory is what counts.
 // Samples are taken in the calls the session allocates around: each chunk of a binary text, each slice
