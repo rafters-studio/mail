@@ -32,4 +32,22 @@ describe("bindingTransport", () => {
   ])("%s, about the account or the binding, is a refusal not final", async (code) => {
     expect(await thrown(fail(code))).toMatchObject({ kind: "refused", final: false });
   });
+
+  test("a make that throws is a refusal not final, and the binding is not called", async () => {
+    let sent = 0;
+    const transport = bindingTransport({ send: async () => void sent++ }, () => {
+      throw new Error("bad address");
+    });
+    expect(await transport.send(MESSAGE)).toEqual([
+      {
+        recipient: "a@x.example",
+        kind: "refused",
+        final: false,
+        stage: "provider",
+        code: null,
+        text: "bad address",
+      },
+    ]);
+    expect(sent).toBe(0);
+  });
 });

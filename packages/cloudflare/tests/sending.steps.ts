@@ -22,8 +22,8 @@ type Db = ReturnType<typeof sendingDb>;
 const written = testMail().compose({ from: sean, to: [mary, jane], subject: "Hello" })({
   doc: [{ p: ["A message mail sends."] }],
 });
-const post = (signature: string) =>
-  new Request("https://mail.example/webhooks/resend", {
+const post = (signature: string, path = "resend") =>
+  new Request(`https://mail.example/webhooks/${path}`, {
     method: "POST",
     headers: { "svix-signature": signature },
   });
@@ -90,6 +90,7 @@ describeFeature(feature, ({ Scenario }) => {
         for (const signature of ["authentic", "authentic", "forged"]) {
           answers.push((await worker.fetch(post(signature), env)).status);
         }
+        answers.push((await worker.fetch(post("authentic", "resent"), env)).status);
         const body = {
           ...BOUNCED,
           payload: { ...BOUNCED.payload, messageId: `cf-${JANE}`, recipient: JANE },
@@ -104,9 +105,9 @@ describeFeature(feature, ({ Scenario }) => {
     );
 
     Then(
-      "the send log holds what happened to each recipient, once, and a webhook that is not authentic is refused",
+      "the send log holds what happened to each recipient, once, and a webhook that is not authentic, or comes to a path nobody registered, is refused",
       async () => {
-        expect(answers).toEqual([200, 200, 401]);
+        expect(answers).toEqual([200, 200, 401, 404]);
         expect(log).toEqual(["first ack", "again ack"]);
         const { outcomes, events }: History = await d1History(db.d1)(written.messageId);
         expect(outcomes.map(({ recipient, kind }) => [recipient, kind])).toEqual([

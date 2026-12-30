@@ -108,6 +108,17 @@ describe("logging in", () => {
   });
 });
 
+test("a recipient past the limit, with a bad address or with a parameter is refused, and never answered 250", async () => {
+  const s = session(fakePorts().ports, { limits: { maxRecipients: 1 } });
+  await logIn(s);
+  await say(s, "MAIL FROM:<sean@rafters.studio>\r\nRCPT TO:<mary@example.net>\r\n");
+  expect(await say(s, "RCPT TO:<jane@example.net>\r\n")).toBe("452 Too many recipients\r\n");
+  expect(await say(s, "RCPT TO:<jane@localhost>\r\n")).toBe("501 Bad address\r\n");
+  expect(await say(s, "RCPT TO:<mary@example.net> NOTIFY=NEVER\r\n")).toBe(
+    "555 Unknown parameter\r\n",
+  );
+});
+
 describe("the message", () => {
   test.each([
     ["no From", `${DATED}\r\nBody\r\n`, "553 Not your address"],
@@ -207,6 +218,7 @@ describe("the answer", () => {
   });
 
   test("an outage while sending answers 451, and never 250", async () => {
-    expect(await answerTo(fakePorts({ submit: down }), MESSAGE)).toBe("451 Try again\r\n");
+    for (const port of ["holdHash", "submit"])
+      expect(await answerTo(fakePorts({ [port]: down }), MESSAGE), port).toBe("451 Try again\r\n");
   });
 });
