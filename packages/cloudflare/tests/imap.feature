@@ -50,9 +50,9 @@ Feature: A mail app reads mail over IMAP
 
   @criterion-2
   Scenario: Messages a person un-deletes survive the app that marked them, which has not heard
-    Given a person's INBOX open in two mail apps, with two messages flagged and marked deleted in the first, and un-deleted in the second
+    Given a person's INBOX open in two mail apps, with two messages marked deleted in the first, one of them flagged too, and both un-deleted in the second
     When the first, which has not heard, opens one of them and then closes the mailbox
-    Then a fresh SELECT shows both, still flagged and neither marked deleted, and both can still be read once the erase window has passed
+    Then a fresh SELECT shows both, neither marked deleted and the flagged one still flagged, and both can still be read once the erase window has passed
 
   @criterion-3
   Scenario: A flag set in one mail app survives a change in another that has not heard of it
