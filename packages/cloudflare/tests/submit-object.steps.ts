@@ -13,7 +13,7 @@ type Client = Awaited<ReturnType<World["connect"]>>;
 
 const T = Date.parse("2026-11-02T12:00:00.000Z");
 const OK = "250 Ok\r\n";
-const HEAD = `From: ${USER}\r\nSubject: Hi\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\n`;
+const HEAD = `From: ${USER}\r\nSubject: Hi\r\n\tthere\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\n`;
 const MESSAGE = `${HEAD}body\r\n`;
 const ENVELOPE = (to: string[]) =>
   `MAIL FROM:<${USER}>\r\n${to.map((address) => `RCPT TO:<${address}>\r\n`).join("")}DATA\r\n`;
@@ -76,7 +76,7 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
     Then("a notice of each, naming that recipient, arrives in their mailbox", async () => {
       expect(await w.uids(MAILBOX)).toBe(2);
       for (const notice of notices(w)) {
-        expect(notice).toContain("Subject: Not delivered: Hi");
+        expect(notice).toContain("Subject: Not delivered: Hi there");
         expect(notice).toContain("refused@x.example");
         expect(notice).not.toContain("a@x.example");
       }

@@ -58,6 +58,14 @@ describe("what the writer refuses, drawing no entropy", () => {
       "does not match its schema",
     ],
     [
+      "a link in a paragraph to anything but http, https or mailto",
+      { from: sean, to },
+      { doc: [{ p: [LINK] }] },
+      "unsafe-link",
+      "doc[0].p[0].href",
+      "links must be http, https or mailto",
+    ],
+    [
       "a link to anything but http, https or mailto",
       { from: sean, to },
       { doc: [{ p: ["Hi"] }, { forward: { header: [], blocks: [{ p: ["Hi"] }, HIDING] } }] },

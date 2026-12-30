@@ -297,7 +297,8 @@ describeFeature(feature, ({ Scenario }) => {
       "the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To that names two people",
       () => {
         const second = parent("a2-2");
-        parents = [parent("a2-1"), { ...second, replyTo: [...(second.replyTo ?? []), jane] }];
+        const jb = { ...jane, name: 'Jane "JB" Brown' };
+        parents = [parent("a2-1"), { ...second, replyTo: [...(second.replyTo ?? []), jb] }];
       },
     );
 
@@ -337,7 +338,7 @@ describeFeature(feature, ({ Scenario }) => {
         for (const [reader, read] of Object.entries(third ?? {})) {
           expect(read.to, reader).toEqual([
             { name: "Mary Smith: Personal Account", address: "smith@home.example" },
-            { name: "Jane Brown", address: "j-brown@other.example" },
+            { name: 'Jane "JB" Brown', address: "j-brown@other.example" },
           ]);
           // The parent's subject is already "Re: Saying Hello".
           expect(read.subject, reader).toBe("Re: Saying Hello");

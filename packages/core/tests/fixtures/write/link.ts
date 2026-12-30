@@ -9,7 +9,7 @@ export function run(mail: Mail): Written {
         p: [
           "Here is the ",
           {
-            a: "getting started guide",
+            a: "getting started <guide>",
             href: "https://rafters.studio/docs/getting-started/with-a-very-long-path/that-goes-on-and-on?utm_source=mail&utm_medium=reply&ref=abcdefghijklmnopqrstuvwxyz",
           },
           " — it covers everything.",
