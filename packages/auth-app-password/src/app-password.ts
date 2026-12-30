@@ -14,18 +14,19 @@ export type Verified = {
 /** The server-only verify endpoint of better-auth's app-password plugin, as mail takes it. */
 export type VerifyApi = { verifyAppPassword(input: VerifyInput): Promise<Verified> };
 
-const REFUSED = "INVALID_APP_PASSWORD";
+// The second is better-auth's answer to a user that is no email address, or to an empty password.
+const REFUSED: unknown[] = ["INVALID_APP_PASSWORD", "VALIDATION_ERROR"];
 
 /** Research 01a1adec: only the verify call's own refusal is a wrong password; any other throw is a failure. */
 function refused(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
-  if ("code" in error && error.code === REFUSED) return true;
+  if ("code" in error && REFUSED.includes(error.code)) return true;
   return (
     "body" in error &&
     typeof error.body === "object" &&
     error.body !== null &&
     "code" in error.body &&
-    error.body.code === REFUSED
+    REFUSED.includes(error.body.code)
   );
 }
 

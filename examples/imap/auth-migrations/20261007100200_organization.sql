@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS _migratr_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL);
+CREATE TABLE "organization" ("id" text NOT NULL, "name" text NOT NULL, "slug" text NOT NULL UNIQUE, "logo" text, "createdAt" date NOT NULL, "metadata" text, PRIMARY KEY ("id"));
+CREATE TABLE "member" ("id" text NOT NULL, "organizationId" text NOT NULL REFERENCES "organization" ("id") ON DELETE cascade, "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE cascade, "role" text NOT NULL, "createdAt" date NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "invitation" ("id" text NOT NULL, "organizationId" text NOT NULL REFERENCES "organization" ("id") ON DELETE cascade, "email" text NOT NULL, "role" text, "status" text NOT NULL, "expiresAt" date NOT NULL, "createdAt" date NOT NULL, "inviterId" text NOT NULL REFERENCES "user" ("id") ON DELETE cascade, PRIMARY KEY ("id"));
+CREATE INDEX "member_organizationId_idx" ON "member" ("organizationId");
+CREATE INDEX "member_userId_idx" ON "member" ("userId");
+CREATE INDEX "invitation_organizationId_idx" ON "invitation" ("organizationId");
+CREATE INDEX "invitation_email_idx" ON "invitation" ("email");
+ALTER TABLE "session" ADD COLUMN "activeOrganizationId" text;
+INSERT INTO _migratr_migrations (version, name, checksum, applied_at) VALUES (20261007100200, 'organization', 'ba6e7c643f5c492134055b3a4b84d2586db4d54c59a925be88d72bee563deace', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));

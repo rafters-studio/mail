@@ -9,7 +9,7 @@ type Plain = Record<string, { type: "plain_text"; value: string }>;
 export async function startFixture(
   config: URL,
   bindings: Plain = {},
-  state: { persist?: false } = {},
+  state: { persist?: false | string } = {},
 ): Promise<Fixture> {
   const worker = await unstable_startWorker({
     config: fileURLToPath(config),

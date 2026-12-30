@@ -1,0 +1,6 @@
+{
+  "id": "mail-example",
+  "rootDomain": "gitpress.app",
+  "sending": { "from": "hello@gitpress.app" },
+  "permissions": {}
+}
