@@ -4,7 +4,7 @@ Feature: A mail app reads mail over IMAP
   Scenario: New mail reaches every mail app, however it arrives
     Given a person's INBOX open in one mail app in IDLE, and a second mail app logged in to the same mailbox
     When deliveries arrive out of order, close together, and one whose bytes are gone
-    Then both apps are told of every delivery that can be read, each once, and none is lost
+    Then both apps are told of every delivery that can be read, each once, none is lost, and a revoke would still reach both
 
   @criterion-13
   Scenario: One mail app's changes reach the others

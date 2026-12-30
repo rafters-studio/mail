@@ -148,7 +148,7 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     );
 
     Then(
-      "both apps are told of every delivery that can be read, each once, and none is lost",
+      "both apps are told of every delivery that can be read, each once, none is lost, and a revoke would still reach both",
       async () => {
         const ids = ["earlier@x", "first@x", "later@x", "second@x"];
         const told = [
@@ -162,6 +162,8 @@ describeFeature(FEATURE, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         expect(told.at(-1)).toBe(4);
         await idler.frame("DONE\r\n");
         expect((await messageIds(idler)).toSorted()).toEqual(ids);
+        // Read before the second app selects, which would register it again.
+        expect([...w.mailboxState.mem.sql.exec("SELECT name FROM sessions")]).toHaveLength(2);
         expect(await say(second, "b SELECT INBOX\r\n")).toContain("* 4 EXISTS");
         expect((await messageIds(second)).toSorted()).toEqual(ids);
         expect(

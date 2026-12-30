@@ -58,28 +58,6 @@ export class SubmitSession extends Submit {
 }
 export const { ImapMailbox } = objects;
 
-const MESSAGE =
-  "From: a@example.com\r\nTo: b@example.com\r\nSubject: fixture\r\nDate: Tue, 03 Nov 2026 12:00:00 +0000\r\nMessage-ID: <fixture@example.com>\r\nContent-Type: text/plain\r\n\r\nhello from the fixture\r\n";
-
-/** A UUIDv7-shaped delivery id, since the mailbox's pull cursor reads its millisecond prefix. */
-function deliveryId() {
-  const t = Date.now().toString(16).padStart(12, "0");
-  const r = [...crypto.getRandomValues(new Uint8Array(10))]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `${t.slice(0, 8)}-${t.slice(8)}-7${r.slice(0, 3)}-8${r.slice(3, 6)}-${r.slice(6, 18)}`;
-}
-
-/** One delivery recorded for a mailbox, as receiving records it. */
-async function seed(mailbox) {
-  await env.MAIL_BLOBS.put("fixture-blob", MESSAGE);
-  await env.MAIL_DB.prepare(
-    "INSERT OR IGNORE INTO deliveries (id, blob, mailbox, mail_from, rcpt_to, received_at, via) VALUES (?, 'fixture-blob', ?, 'a@example.com', 'b@example.com', ?, 'fixture')",
-  )
-    .bind(deliveryId(), mailbox, new Date().toISOString())
-    .run();
-}
-
 const front = imapWorker();
 const mailbox = (name) => env.IMAP_MAILBOX.get(env.IMAP_MAILBOX.idFromName(name));
 
@@ -112,11 +90,6 @@ export default {
           "INSERT OR IGNORE INTO addresses (local, domain, mailbox) VALUES (?, ?, ?)",
         ).bind(local, domain, q.get("mailbox")),
       ]);
-      return Response.json(true);
-    }
-    if (url.pathname === "/fixture/arrive") {
-      await seed(q.get("mailbox"));
-      await mailbox(q.get("mailbox")).ping();
       return Response.json(true);
     }
     if (url.pathname === "/fixture/stats") {

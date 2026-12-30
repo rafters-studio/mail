@@ -136,10 +136,11 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
     });
 
     Then(
-      "each recipient is answered from what the send log holds, and none already reached is sent to",
+      "each recipient is answered from what the send log holds, none already reached is sent to, and their Sent holds one copy",
       async () => {
         expect(again).toBe(OK);
         expect(w.handed.map((message) => message.to)).toEqual(to);
+        expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
         // The retry's notice names the same failures, so it is the same message in the mailbox.
         expect(await w.uids(MAILBOX)).toBe(1);
         for (const notice of notices(w)) {

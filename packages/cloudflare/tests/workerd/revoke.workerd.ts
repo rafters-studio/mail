@@ -2,7 +2,6 @@
 // objects, each session evicted with workerd's evict after its last reply was read.
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect } from "vite-plus/test";
-import WebSocket from "ws";
 import { client, evictSession, type Fixture, route, startFixture } from "./harness.ts";
 
 type Client = Awaited<ReturnType<typeof client>>;
@@ -175,40 +174,6 @@ describeFeature(feature, ({ BeforeAllScenarios, AfterAllScenarios, Scenario }) =
       await app.closed;
       // The fixture's state outlives a run, so the count is compared and not read as zero.
       expect((await counts(fixture()))["handed"]).toBe(handed);
-    });
-  });
-
-  Scenario("New mail reaches the sessions registered with a mailbox", ({ Given, When, Then }) => {
-    let mailbox: string;
-    let idling: Client;
-    let unselected: Client;
-
-    Given("a mailbox with an idling IMAP session and a logged-in unselected one", async () => {
-      const worker = fixture();
-      const login = await account(worker);
-      mailbox = login.mailbox;
-      const { opened, made } = await evicted(worker, async () => ({
-        idling: await imap(worker, login, "idle"),
-        unselected: await imap(worker, login, "none"),
-      }));
-      expect(made).toHaveLength(2);
-      ({ idling, unselected } = opened);
-    });
-
-    When("new mail arrives", async () => {
-      await route(fixture(), `/fixture/arrive?mailbox=${mailbox}`);
-    });
-
-    Then("the idling session is told, and neither session is closed", async () => {
-      await idling.until("* 1 EXISTS");
-      // An open session still answers: a close first would reject these.
-      await say(idling, "DONE", "c OK");
-      await say(unselected, "n NOOP", "n OK");
-      for (const c of [idling, unselected]) {
-        expect(c.ws.readyState).toBe(WebSocket.OPEN);
-        c.ws.close();
-        await c.closed;
-      }
     });
   });
 
