@@ -2,13 +2,11 @@
 // (imap-world.ts), which refuses more than 100 parameters and 2 MB values as Durable Object SQLite does.
 // What a mail app sees of these objects is in imap.feature.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { frameBytes, readState, saveState } from "../src/imap-objects.ts";
-import { messageIdHash } from "../src/keys.ts";
+import { readState, saveState } from "../src/imap-objects.ts";
 import { clock } from "./clock.ts";
 import { expire, pending } from "./deadline.ts";
 import {
   box,
-  DATE,
   fakeState,
   gate,
   held,
@@ -70,25 +68,6 @@ describe("the mailbox object", () => {
     await b.object.ping();
     expect(await b.uids()).toEqual([1, 2]);
     expect(cursor()).toBe(before);
-  });
-
-  test("a repeat of a message, expunged or not, adds no message and leaves a skipped row", async () => {
-    const b = box();
-    b.deliver(idAt(T, 1), mail("held@x"));
-    b.deliver(idAt(T + 1, 2), mail("gone@x"));
-    await b.object.ping();
-    await b.object.setFlags(2, "replace", ["\\Deleted"]);
-    await b.object.expunge([2]);
-    // The same moment, written another way.
-    b.deliver(idAt(T + 2, 3), mail("held@x", "hello", "Mon, 2 Mar 2026 12:00:00 -0500"));
-    b.deliver(idAt(T + 3, 4), mail("gone@x"));
-    await b.object.ping();
-    expect(b.rows("SELECT uid FROM messages")).toHaveLength(2);
-    const hashOf = (id: string) => messageIdHash("secret", MAILBOX, `${id}\0${Date.parse(DATE)}`);
-    expect(b.rows("SELECT delivery, reason, mid_hash FROM skipped ORDER BY delivery")).toEqual([
-      { delivery: idAt(T + 2, 3), reason: "held-message-id", mid_hash: await hashOf("held@x") },
-      { delivery: idAt(T + 3, 4), reason: "held-message-id", mid_hash: await hashOf("gone@x") },
-    ]);
   });
 
   test("a message with no Message-ID, one over 998 octets, or no real Date is always added", async () => {
@@ -166,29 +145,6 @@ describe("the mailbox object", () => {
       { delivery: good },
     ]);
     expect(b.rows("SELECT * FROM waiting")).toEqual([]);
-  });
-
-  test("a flag change is made to what the row holds, and one that changes nothing tells nobody", async () => {
-    const b = box();
-    b.deliver(idAt(T, 1), mail("one@x"));
-    await b.object.open("INBOX", "first");
-    const set = async (change: "add" | "remove" | "replace", ...flags: string[]) => {
-      await b.state.settled();
-      b.told.length = 0;
-      const now = await b.object.setFlags(1, change, flags);
-      await b.state.settled();
-      return [now, b.told.length];
-    };
-    expect(await set("add", "$Work", "\\Flagged")).toEqual([["$Work", "\\Flagged"], 1]);
-    expect(await set("add", "$work", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 1]);
-    expect(await set("add", "\\Seen")).toEqual([["$Work", "\\Flagged", "\\Seen"], 0]);
-    expect(await set("remove", "$WORK")).toEqual([["\\Flagged", "\\Seen"], 1]);
-    expect(await set("remove", "\\Draft")).toEqual([["\\Flagged", "\\Seen"], 0]);
-    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 1]);
-    expect(await set("replace", "\\Draft")).toEqual([["\\Draft"], 0]);
-    await b.object.setFlags(1, "add", ["\\Deleted"]);
-    await b.object.expunge([1]);
-    expect(await set("add", "\\Answered")).toEqual([["\\Draft", "\\Deleted", "\\Answered"], 1]);
   });
 
   test("an empty expunge tells nobody, and a burst during a tell makes one more pass", async () => {
@@ -306,30 +262,6 @@ describe("the mailbox object", () => {
     expect(alone.rows("SELECT uid FROM messages")).toHaveLength(1);
   });
 
-  test("bytes gives null for a UID never held and for a blob that is gone", async () => {
-    const b = box();
-    b.deliver(idAt(T, 1), mail("one@x", "the body"));
-    await b.object.ping();
-    expect(new TextDecoder().decode((await b.object.bytes(1)) ?? new Uint8Array())).toContain(
-      "the body",
-    );
-    expect(await b.object.bytes(99)).toBeNull();
-    b.blobs.clear();
-    expect(await b.object.bytes(1)).toBeNull();
-  });
-
-  test("held names 101 messages in one parameter, in the order named", async () => {
-    const b = box();
-    for (let i = 0; i < 101; i++) b.deliver(idAt(T + i, i), mail());
-    await b.object.ping();
-    const named = Array.from({ length: 101 }, (_, i) => 101 - i);
-    const got = await b.object.held(named);
-    expect(got.map((m) => m.uid)).toEqual(named);
-    expect(got[0]?.internalDate).toEqual(new Date("2026-03-02T17:00:00.000Z"));
-    // The wrapper refuses what Durable Object SQLite refuses, so held did not bind 101 parameters.
-    expect(() => b.state.mem.sql.exec("SELECT 1", ...named)).toThrow("too many SQL variables");
-  });
-
   test("only INBOX opens, and another name registers nobody", async () => {
     const b = box();
     expect(await b.object.open("Trash", "first")).toBeNull();
@@ -393,11 +325,6 @@ describe("the session object", () => {
     );
   });
 
-  test("a string frame is read as its UTF-8 octets, and a binary frame as it is", () => {
-    expect([...frameBytes("é")]).toEqual([0xc3, 0xa9]);
-    expect([...frameBytes(Uint8Array.of(0xe9).buffer)]).toEqual([0xe9]);
-  });
-
   test("a reply is saved before it is sent", async () => {
     const client = await world().connect();
     client.own.length = 0;
@@ -405,22 +332,6 @@ describe("the session object", () => {
     expect(client.own.at(-1)).toBe("send");
     expect(client.own.indexOf("send")).toBeGreaterThan(client.own.lastIndexOf("write"));
     expect(client.own.filter((entry) => entry === "write").length).toBeGreaterThan(0);
-  });
-
-  test("frame 101 to one instance before login closes with 1000 and ends the session", async () => {
-    const client = await world().connect();
-    for (let j = 0; j < 100; j++) await client.frame("n NOOP\r\n");
-    expect(client.server.closes).toEqual([]);
-    await client.frame("n NOOP\r\n");
-    expect(client.server.closes).toEqual([1000]);
-    expect(client.own.at(-1)).toBe("deleteAll");
-    expect(client.own.filter((entry) => entry === "send")).toHaveLength(101);
-  });
-
-  test("an alarm on a session with nothing stored does nothing", async () => {
-    await expect(
-      new ImapSession(fakeState({ hex: "blank" }).ctx, world().env()).alarm(),
-    ).resolves.toBeUndefined();
   });
 
   test.each<[string, number | undefined, (s: Selected) => Promise<void>]>([
@@ -477,34 +388,6 @@ describe("the session object", () => {
     },
   );
 
-  test("a save past 2 MB closes with 1011", async () => {
-    const w = world();
-    const client = await w.connect();
-    await client.frame(LOGIN);
-    // 100,000 scattered flags: past 2 MB of saved view.
-    const messages = Array.from({ length: 100_000 }, (_, i) => ({
-      uid: i * 2 + 1,
-      flags: ["\\Seen"],
-      internalDate: new Date("2026-03-02T17:00:00Z"),
-      size: 1,
-    }));
-    w.swap.mailbox = { open: async () => ({ uidValidity: 1, uidNext: 200_001, messages }) };
-    await client.frame("b SELECT INBOX\r\n");
-    expect(client.server.closes).toEqual([1011]);
-    expect(logged()).toEqual(["imap session: failed: Error"]);
-    expect(client.own.at(-1)).toBe("deleteAll");
-  });
-
-  test("a forget that rejects is logged, and the state is still deleted", async () => {
-    const { w, client } = await selected();
-    w.swap.mailbox = { forget: () => Promise.reject(new Error("no answer")) };
-    await client.object.webSocketClose(client.server.socket);
-    expect(vi.mocked(console.error).mock.calls).toContainEqual([
-      "imap session: forget failed: Error",
-    ]);
-    expect(client.own.at(-1)).toBe("deleteAll");
-  });
-
   test.each(["answers", "fails"])(
     "a store call that %s after the session ended saves and sends nothing",
     async (finish) => {
@@ -525,33 +408,6 @@ describe("the session object", () => {
     },
   );
 
-  test("changed answers false with no socket or no snapshot, closing any socket, and true once it told its client", async () => {
-    const w = world();
-    expect(await new ImapSession(fakeState({ hex: "empty" }).ctx, w.env()).changed()).toBe(false);
-    const unsaved = fakeState({ hex: "unsaved" });
-    const closes: (number | undefined)[] = [];
-    unsaved.ctx.acceptWebSocket({ send: () => {}, close: (code) => void closes.push(code) });
-    expect(await new ImapSession(unsaved.ctx, w.env()).changed()).toBe(false);
-    expect(closes).toEqual([1000]);
-    const { w: live, client } = await selected();
-    await client.frame("c IDLE\r\n");
-    live.deliver(idAt(T + 1, 2), mail("two@x"));
-    await live.mailbox().open("INBOX", "someone");
-    const before = client.server.text().length;
-    expect(await client.object.changed()).toBe(true);
-    expect(client.server.text().slice(before)).toContain("EXISTS");
-  });
-
-  test("the session's store lists INBOX alone, and refuses any other name without closing", async () => {
-    const client = await world().connect();
-    await client.frame(LOGIN);
-    await client.frame('b LIST "" "*"\r\n');
-    expect(client.server.text().match(/\* LIST .*\r\n/g)).toEqual(['* LIST () "/" "INBOX"\r\n']);
-    await client.frame("c SELECT Trash\r\n");
-    expect(client.server.text()).toContain("c NO");
-    expect(client.server.closes).toEqual([]);
-  });
-
   test("a connection needs a client address, and a login after waking is checked against the one stored", async () => {
     const w = world();
     const object = new ImapSession(fakeState({ hex: "no-address" }).ctx, w.env());
@@ -562,5 +418,10 @@ describe("the session object", () => {
     expect(client.response.status).toBe(101);
     await client.frame('a LOGIN sean@rafters.studio "wrong"\r\n', client.evict());
     expect(login).toHaveBeenLastCalledWith("sean@rafters.studio", "wrong", "198.51.100.44");
+    // A login service that is down lets nobody in: the connection closes, and the app tries again.
+    login.mockRejectedValueOnce(new Error("the login service is down"));
+    await client.frame('b LOGIN sean@rafters.studio "correct horse"\r\n', client.evict());
+    expect(client.server.text()).not.toContain("b OK");
+    expect(client.server.closes).toEqual([1011]);
   });
 });

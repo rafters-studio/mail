@@ -1,4 +1,4 @@
-// Cloudflare's six documented events, verbatim
+// Four of Cloudflare's six documented events, verbatim
 // (developers.cloudflare.com/email-service/platform/event-subscriptions, 2026-11-02).
 export const metadata = {
   accountId: "f9f79265f388666de8122cfb508d7776",
@@ -28,32 +28,6 @@ export const DELIVERED = {
       smtpStatusCode: "250",
       smtpEnhancedStatusCode: "2.0.0",
       smtpResponse: "250 2.0.0 OK 1714820445 a1b2c3 - gsmtp",
-    },
-  },
-  metadata,
-};
-export const DEFERRED = {
-  type: "cf.email.sending.message.deferred",
-  source: source("send.example.com"),
-  payload: {
-    eventId: "0190d0c4-7e9b-7714-9004-11f0b6d9a341",
-    messageId: "0101018f7d0c4d9a-msg-deferred",
-    sender: "receipts@send.example.com",
-    recipient: "user@example.net",
-    subject: "Your receipt",
-    terminal: false,
-    delivery: {
-      status: "deferred",
-      provider: "external_smtp",
-      deliveryTimeMs: 2143,
-      smtpStatusCode: "451",
-      smtpEnhancedStatusCode: "4.2.0",
-      smtpResponse: "451 4.2.0 Temporary mailbox error",
-    },
-    bounce: {
-      type: "soft",
-      classification: "temporary_failure",
-      reason: "451 4.2.0 Temporary mailbox error",
     },
   },
   metadata,
@@ -111,20 +85,6 @@ export const REJECTED = {
     terminal: true,
     delivery: { status: "rejected" },
     rejection: { reason: "suppressed", party: "recipient", detail: "Recipient is suppressed" },
-  },
-  metadata,
-};
-export const COMPLAINED = {
-  type: "cf.email.sending.message.complained",
-  source: source("send.example.com"),
-  payload: {
-    eventId: "0190d0c4-9f01-7c44-b2a1-aabbccddeeff",
-    messageId: "0101018f7d0c4d9a-msg-complained",
-    sender: "news@send.example.com",
-    recipient: "user@example.net",
-    terminal: true,
-    delivery: { status: "complained" },
-    complaint: { type: "abuse" },
   },
   metadata,
 };

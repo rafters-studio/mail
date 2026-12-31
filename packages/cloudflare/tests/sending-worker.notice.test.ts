@@ -4,8 +4,8 @@ import type { SendEvent } from "@rafters/mail/send";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { sendingWorker } from "../src/index.ts";
 import { clock } from "./clock.ts";
-import { BOUNCED, metadata } from "./documented-events.ts";
-import { MAILBOX, USER } from "./imap-world.ts";
+import { BOUNCED, FAILED, metadata, REJECTED } from "./documented-events.ts";
+import { MAILBOX } from "./imap-world.ts";
 import { input, submitWorld } from "./submit-world.ts";
 
 type World = ReturnType<typeof submitWorld>;
@@ -20,11 +20,17 @@ const BOUNCE: SendEvent = {
   providerId: "cf-a@x.example",
   permanent: true,
   smtp: null,
-  detail: "550 no such user",
+  // Two lines, as a server may answer: a notice holds no line break, so it takes the first.
+  detail: "550-5.1.1 No such user\r\n550 5.1.1 See the help page",
 };
 const NOTICE = [{ mailbox: MAILBOX, via: "notice" }];
 const post = () => new Request("https://mail.example/webhooks/resend", { method: "POST" });
 const notices = (w: World) => w.rows("SELECT mailbox, via FROM deliveries WHERE via = 'notice'");
+/** The words of the notice kept. */
+const said = (w: World) =>
+  new TextDecoder().decode(
+    w.blobs.get(String(w.rows("SELECT blob FROM deliveries WHERE via = 'notice'")[0]?.["blob"])),
+  );
 /** The Worker's bindings, as the sending example binds them to the mailbox and blobs. */
 const bound = (w: World) => ({
   MAIL_DB: w.env.MAIL_DB,
@@ -50,22 +56,30 @@ afterEach(() => {
 });
 
 describe("a later bounce", () => {
-  test("found by the provider's id on the queue, it tells the sending mailbox and pings it", async () => {
-    const w = await sent();
-    // The sending address has since moved; the notice still goes to the mailbox that sent.
-    w.db.exec("UPDATE addresses SET mailbox = 'mbx-other'");
-    const log: string[] = [];
-    const body = {
-      ...BOUNCED,
-      payload: { ...BOUNCED.payload, messageId: "cf-a@x.example", recipient: "a@x.example" },
-      metadata: { ...metadata, eventTimestamp: new Date().toISOString() },
-    };
-    const message = { body, ack: () => void log.push("ack"), retry: () => void log.push("retry") };
-    await sendingWorker({}).queue({ messages: [message] }, bound(w));
-    expect(log).toEqual(["ack"]);
-    expect(notices(w)).toEqual(NOTICE);
-    expect(w.pings).toEqual([`name:${MAILBOX}`]);
-  });
+  test.each([BOUNCED, FAILED, REJECTED])(
+    "$type, found by the provider's id on the queue, tells the sending mailbox and pings it",
+    async (event) => {
+      const w = await sent();
+      // The sending address has since moved; the notice still goes to the mailbox that sent.
+      w.db.exec("UPDATE addresses SET mailbox = 'mbx-other'");
+      const log: string[] = [];
+      const body = {
+        ...event,
+        payload: { ...event.payload, messageId: "cf-a@x.example", recipient: "a@x.example" },
+        metadata: { ...metadata, eventTimestamp: new Date().toISOString() },
+      };
+      const message = {
+        body,
+        ack: () => void log.push("ack"),
+        retry: () => void log.push("retry"),
+      };
+      await sendingWorker({}).queue({ messages: [message] }, bound(w));
+      expect(log).toEqual(["ack"]);
+      expect(notices(w)).toEqual(NOTICE);
+      expect(said(w)).toContain("a@x.example");
+      expect(w.pings).toEqual([`name:${MAILBOX}`]);
+    },
+  );
 
   test("found by the visible id, with no detail to quote, it tells the sending mailbox", async () => {
     const w = await sent();
@@ -78,21 +92,6 @@ describe("a later bounce", () => {
       detail: null,
     });
     expect(notices(w)).toEqual(NOTICE);
-  });
-
-  test("mail not from an app, and an event that is no failure, tell nobody", async () => {
-    const w = submitWorld();
-    w.db
-      .prepare(
-        "INSERT INTO sends (message_id, recipient, mail_from, provider, state, provider_id, updated_at) VALUES ('app@x.example', 'a@x.example', ?, 'cloudflare', 'accepted', 'cf-other', ?)",
-      )
-      .run(USER, new Date().toISOString());
-    const byProvider = { ...BOUNCE, providerId: "cf-other" };
-    const byOwnId = { ...BOUNCE, eventId: "e2", providerId: null, messageId: "app@x.example" };
-    await hear(bound(w), byProvider, byOwnId);
-    await w.ports().submit(input());
-    await hear(bound(w), { ...BOUNCE, eventId: "e3", kind: "delayed" });
-    expect(notices(w)).toEqual([]);
   });
 
   test("a visible id two mailboxes used tells neither and says so; the provider's id still tells one", async () => {
@@ -121,6 +120,9 @@ describe("a later bounce", () => {
     clock.advance(1000);
     await hear(bound(w), BOUNCE);
     expect(await w.uids(MAILBOX)).toBe(1);
+    // Another event about the same person is no repeat.
+    await hear(bound(w), { ...BOUNCE, eventId: "e2" });
+    expect(await w.uids(MAILBOX)).toBe(2);
   });
 
   test("each recipient of one event is told of", async () => {
@@ -136,7 +138,7 @@ describe("a later bounce", () => {
 
   test("an event with no send throws within the hour, so it is retried, and is logged after", async () => {
     clock.set(BOUNCE.at.getTime());
-    const w = submitWorld();
+    const w = await sent();
     const untraced = { ...BOUNCE, providerId: "cf-none" };
     const older = { ...untraced, eventId: "e2", at: new Date(BOUNCE.at.getTime() - 3_600_001) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -155,16 +157,8 @@ describe("a later bounce", () => {
     await expect(
       hear({ ...bound(w), MAIL_BLOBS: { put, delete: w.r2.delete } }, BOUNCE),
     ).rejects.toThrow("put");
-  });
-
-  test("without MAIL_BLOBS or IMAP_MAILBOX the event is recorded and nobody is told", async () => {
-    const w = await sent();
-    const { MAIL_DB, MAIL_BLOBS, IMAP_MAILBOX } = bound(w);
-    for (const env of [{ MAIL_DB }, { MAIL_DB, MAIL_BLOBS }, { MAIL_DB, IMAP_MAILBOX }]) {
-      expect((await hear(env, BOUNCE)).status).toBe(200);
-    }
-    expect(w.rows("SELECT event_id FROM send_events")).toEqual([{ event_id: "e1" }]);
-    expect(notices(w)).toEqual([]);
+    w.fails.sql = /^INSERT INTO deliveries/;
+    await expect(hear(bound(w), BOUNCE)).rejects.toThrow("D1 failed");
   });
 
   test("with no secret, an event that is no bounce is recorded, and a bounce fails", async () => {

@@ -11,6 +11,7 @@ const golden = (name: string) =>
   );
 const PLAIN = golden("plain");
 const INTL = golden("intl");
+const RICH = golden("rich");
 const SEAN = "sean@rafters.studio";
 const MARY = "mary@example.com";
 
@@ -52,7 +53,7 @@ describeFeature(feature, ({ Scenario }) => {
     });
 
     When(
-      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, and one whose header cannot be read",
+      "Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that the directory and then storage fail to take until the fifth time",
       async () => {
         rejects = [
           ...(await hand(world.env, MARY, SEAN)),
@@ -60,6 +61,25 @@ describeFeature(feature, ({ Scenario }) => {
           ...(await hand(world.env, "", SEAN, INTL)),
           ...(await hand(world.env, MARY, SEAN, garbage)),
         ];
+        // The directory fails at the domain and at the address, then storage at the bytes and at the row. The Worker throws, so the message is neither accepted nor refused, and comes again.
+        const { MAIL_BLOBS, MAIL_DB } = world.env;
+        const fails = async (): Promise<never> => {
+          throw new Error("it is down");
+        };
+        const without = (statement: RegExp) => ({
+          prepare: (sql: string) =>
+            statement.test(sql)
+              ? { bind: () => ({ first: fails, run: fails, all: fails }) }
+              : MAIL_DB.prepare(sql),
+        });
+        for (const env of [
+          { ...world.env, MAIL_DB: without(/FROM domains/) },
+          { ...world.env, MAIL_DB: without(/FROM addresses/) },
+          { ...world.env, MAIL_BLOBS: { ...MAIL_BLOBS, put: fails } },
+          { ...world.env, MAIL_DB: without(/^INSERT/) },
+        ])
+          await expect(hand(env, MARY, SEAN, RICH)).rejects.toThrow("it is down");
+        rejects.push(...(await hand(world.env, MARY, SEAN, RICH)));
       },
     );
 
@@ -71,8 +91,9 @@ describeFeature(feature, ({ Scenario }) => {
           ["mbx-sean", PLAIN],
           ["mbx-sean", INTL],
           ["mbx-sean", garbage],
+          ["mbx-sean", RICH],
         ]);
-        expect(world.blobs.size).toBe(3);
+        expect(world.blobs.size).toBe(4);
       },
     );
   });
@@ -99,27 +120,39 @@ describeFeature(feature, ({ Scenario }) => {
     },
   );
 
-  Scenario("Mail for no one is refused", ({ Given, When, Then }) => {
-    let world: World;
-    let rejects: string[];
+  Scenario(
+    "Mail for an address nobody has goes to the domain's catch-all, or is refused",
+    ({ Given, When, Then }) => {
+      let world: World;
+      let rejects: string[][];
 
-    Given("the receiving Worker with the seed directory, where the domain has no catch-all", () => {
-      world = receivingDb();
-    });
+      Given(
+        "the receiving Worker with the seed directory, where one domain has a catch-all and another has none",
+        () => {
+          world = receivingDb();
+        },
+      );
 
-    When(
-      "Cloudflare Email Routing hands it a message for an address the directory does not hold",
-      async () => {
-        rejects = await hand(world.env, MARY, "nobody@rafters.studio");
-      },
-    );
+      When(
+        "Cloudflare Email Routing hands it a message for an address the directory does not hold, at each",
+        async () => {
+          rejects = [
+            await hand(world.env, MARY, "nobody@xn--exempl-gva.fr"),
+            await hand(world.env, MARY, "nobody@rafters.studio"),
+          ];
+        },
+      );
 
-    Then('the Worker refuses it with "No such user here", and nothing is kept', () => {
-      expect(rejects).toEqual(["No such user here"]);
-      expect(kept(world)).toEqual([]);
-      expect(world.blobs.size).toBe(0);
-    });
-  });
+      Then(
+        'the catch-all\'s mailbox holds the first, and the second is refused with "No such user here" and not kept',
+        () => {
+          expect(rejects).toEqual([[], ["No such user here"]]);
+          expect(kept(world)).toEqual([["mbx-sean", PLAIN]]);
+          expect(world.blobs.size).toBe(1);
+        },
+      );
+    },
+  );
 
   Scenario(
     "An operator writing the directory by SQL cannot break its rules",

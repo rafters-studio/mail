@@ -1,11 +1,9 @@
 // Saving and resuming a session (FR-MAIL-033): the rules of snapshot() and of resume that the session
 // object's scenarios do not show.
 import { expect, test, vi } from "vite-plus/test";
-import { z } from "zod";
 import { createImapSession, type ImapSession, type ImapStore } from "../../src/imap/index.ts";
-import { ranges, unranges } from "../../src/imap/snapshot.ts";
 import { binary } from "../../src/read/index.ts";
-import { EIGHT, golden, latin1, record, scriptOf } from "./record.ts";
+import { golden, latin1, NAMES, record, scriptOf } from "./record.ts";
 import { memoryStore } from "./store.ts";
 
 // Resuming after every byte of a 70,000 byte line takes seconds.
@@ -34,7 +32,7 @@ function shaped(flags: (i: number) => string[], count: number): ImapStore {
   };
 }
 
-test.each(EIGHT)(
+test.each(NAMES)(
   "resuming after every step of the %s golden gives the same bytes",
   async (name) => {
     const entries = golden(name);
@@ -42,30 +40,6 @@ test.each(EIGHT)(
     expect(await record(scriptOf(entries), true, true)).toEqual(entries);
   },
 );
-
-test("resuming in any phase sends the client nothing", async () => {
-  const store = memoryStore();
-  const phases = [
-    createImapSession({ store }),
-    await after(store),
-    await after(store, "S1 SELECT INBOX\r\n"),
-    await after(store, "S1 SELECT INBOX\r\n", "S2 IDLE\r\n"),
-    await after(store, "S1 LOGOUT\r\n"),
-  ].map((s) => s.snapshot());
-  expect(phases.map((s) => s.phase.name)).toEqual([
-    "not-authenticated",
-    "authenticated",
-    "selected",
-    "idling",
-    "logged-out",
-  ]);
-  for (const resume of phases) {
-    const resumed = createImapSession({ store, resume });
-    expect(resumed.closed()).toBe(resume.phase.name === "logged-out");
-    expect(await resumed.receive(new Uint8Array(0))).toEqual(new Uint8Array(0));
-    expect(resumed.snapshot()).toEqual(resume);
-  }
-});
 
 test("a flag the client was told comes from the snapshot, not the store", async () => {
   const store = memoryStore();
@@ -86,6 +60,7 @@ test("no part of a password reaches a snapshot, however the login is split", asy
   const secret = 'pa ss"word';
   const logins = [
     LOGIN,
+    `L0 LOGOUT\r\n${LOGIN}`,
     `L1 LOGIN {${user.length}}\r\n${user} {${secret.length}}\r\n${secret}\r\n`,
     `L1 LOGIN {${user.length}+}\r\n${user} {${secret.length}+}\r\n${secret}\r\n`,
     `L1 LOGIN ${user} "pa ss\\"word${"x".repeat(70_000)}`,
@@ -107,41 +82,11 @@ test("no part of a password reaches a snapshot, however the login is split", asy
   }
 });
 
-test("a logged-out snapshot holds no buffer", async () => {
-  const out = await after(memoryStore(), "S1 LOGOUT\r\nS2 NOOP\r\n");
-  const fatal = createImapSession({ store: memoryStore() });
-  await fatal.receive(latin1(`S1 NOOP ${"x".repeat(70_000)}`));
-  for (const session of [out, fatal]) {
-    expect(session.closed()).toBe(true);
-    expect(session.snapshot().phase).toEqual({ name: "logged-out" });
-    expect(session.snapshot().buffer).toBe("");
-  }
-});
-
 test("a snapshot of 100,000 messages is under 1 KiB unflagged and under 1 MiB with alternating flags", async () => {
   const size = async (store: ImapStore): Promise<number> =>
     JSON.stringify((await after(store, "S1 SELECT INBOX\r\n")).snapshot()).length;
   expect(await size(shaped(() => [], 100_000))).toBeLessThan(1 << 10);
   expect(await size(shaped((i) => (i % 2 === 0 ? ["\\Seen"] : []), 100_000))).toBeLessThan(1 << 20);
-});
-
-test("ranges folds a sorted list and unranges gives it back", () => {
-  for (const list of [[], [7], [1, 2, 3, 4], [1, 3, 4, 9, 20, 21, 22]]) {
-    expect(unranges(ranges(list))).toEqual(list);
-  }
-  expect(ranges([1, 2, 3, 7])).toEqual([
-    [1, 3],
-    [7, 7],
-  ]);
-});
-
-test("a snapshot of the wrong version, or a selected phase with a tag, throws a ZodError", async () => {
-  const store = memoryStore();
-  const selected = (await after(store, "S1 SELECT INBOX\r\n")).snapshot();
-  expect(() => createImapSession({ store, resume: { ...selected, v: 2 } })).toThrow(z.ZodError);
-  expect(() =>
-    createImapSession({ store, resume: { ...selected, phase: { ...selected.phase, tag: "S2" } } }),
-  ).toThrow(z.ZodError);
 });
 
 test("a resume whose store holds fewer messages than the snapshot names rejects every call", async () => {

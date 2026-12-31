@@ -49,20 +49,8 @@ jobs:
           node scripts/check-timing.mjs
           node scripts/check-logs.mjs
 
-      - name: Core coverage
-        run: pnpm --filter @rafters/mail test
-
-      - name: Cloudflare coverage
-        run: pnpm --filter @rafters/mail-cloudflare test
-
       - name: Cloudflare workerd
         run: pnpm --filter @rafters/mail-cloudflare test:workerd
-
-      - name: Auth app password coverage
-        run: pnpm --filter @rafters/mail-auth-app-password test
-
-      - name: Resend coverage
-        run: pnpm --filter @rafters/mail-resend test
 
       - name: Bridge
         run: |

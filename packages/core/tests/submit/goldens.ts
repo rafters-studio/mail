@@ -20,7 +20,7 @@ function inside(client: string, ...server: string[]): Turn {
 export const HOST = "submit.example";
 // RFC 4616's NUL, user, NUL, password, and RFC 4954's username and password, as base64.
 export const PLAIN = "AHVzZXIAcGFzc3dvcmQ=";
-export const USER = "dXNlcg==";
+const USER = "dXNlcg==";
 export const PASSWORD = "cGFzc3dvcmQ=";
 
 /** A message the fake ports accept, with both fields a session would otherwise write. */

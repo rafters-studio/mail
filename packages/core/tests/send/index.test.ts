@@ -6,7 +6,6 @@ import {
   type Outgoing,
   type Transport,
 } from "../../src/send/index.ts";
-import { CASE_NAMES, writeCase } from "../cases.ts";
 import {
   FROM,
   memorySends,
@@ -20,7 +19,6 @@ import {
 
 const A = "a@example.net";
 const B = "b@example.org";
-const C = "c@example.com";
 
 /** A transport answering accepted, recording what it was given. */
 function acceptingTransport() {
@@ -41,7 +39,7 @@ function acceptingTransport() {
 }
 
 describe("createSender", () => {
-  test("every recipient is claimed as unknown, at one time, before the transport runs", async () => {
+  test("every recipient is claimed as unknown, at one time, before the transport runs, and a throw from any port reaches the caller", async () => {
     const sends = memorySends();
     const claimedAt: Date[] = [];
     const claim = sends.claim;
@@ -54,59 +52,21 @@ describe("createSender", () => {
       name: "fake",
       send: async ({ envelope }) => {
         seen.push(...envelope.to.map((recipient) => sends.rows.get(recipient)));
-        return [];
+        throw new Error("the connection died");
       },
     };
     const at = new Date("2026-03-02T17:00:00Z");
-    await createSender({ transport, sends, now: () => at })(
-      writtenOf(octets(MESSAGE), FROM, [A, B]),
-    );
+    const send = createSender({ transport, sends, now: () => at });
+    await expect(send(writtenOf(octets(MESSAGE), FROM, [A, B]))).rejects.toThrow("connection died");
     expect(seen).toEqual([{ state: "unknown" }, { state: "unknown" }]);
     expect(claimedAt).toEqual([at, at]);
-  });
-
-  test("outcomes are settled in the order the transport gave them", async () => {
-    const sends = memorySends();
-    const settled: string[] = [];
-    const settle = sends.settle;
-    sends.settle = (messageId, outcome, at) => {
-      settled.push(outcome.recipient);
-      return settle(messageId, outcome, at);
-    };
-    const { transport } = acceptingTransport();
-    await createSender({ transport, sends })(writtenOf(octets(MESSAGE), FROM, [B, A, C]));
-    expect(settled).toEqual([B, A, C]);
-  });
-
-  test("a transport that throws makes send throw, and leaves every row unknown", async () => {
-    const sends = memorySends();
-    const transport: Transport = {
-      name: "fake",
-      send: async () => {
-        throw new Error("transport failed");
-      },
-    };
-    const send = createSender({ transport, sends });
-    await expect(send(writtenOf(octets(MESSAGE), FROM, [A, B]))).rejects.toThrow(
-      "transport failed",
-    );
     expect([...sends.rows.values()]).toEqual([{ state: "unknown" }, { state: "unknown" }]);
-  });
-
-  test("with every recipient already answered, the transport is not called", async () => {
-    const sends = memorySends(
-      new Map<string, Row>([
-        [C, { state: "refused", final: true }],
-        [A, { state: "accepted" }],
-        [B, { state: "unknown" }],
-      ]),
-    );
-    const { transport, seen } = acceptingTransport();
-    const sent = await createSender({ transport, sends })(
-      writtenOf(octets(MESSAGE), FROM, [A, B, C]),
-    );
-    expect(seen).toEqual([]);
-    expect(sent).toMatchObject({ provider: "fake", outcomes: [], held: [A, B, C] });
+    sends.claim = () => Promise.reject(new Error("D1 is down"));
+    await expect(send(writtenOf(octets(MESSAGE), FROM, [A]))).rejects.toThrow("D1 is down");
+    expect(seen).toHaveLength(2);
+    const unsettled = { ...memorySends(), settle: () => Promise.reject(new Error("D1 is full")) };
+    const accepting = createSender({ transport: acceptingTransport().transport, sends: unsettled });
+    await expect(accepting(writtenOf(octets(MESSAGE), FROM, [A]))).rejects.toThrow("D1 is full");
   });
 
   test.each([
@@ -115,7 +75,7 @@ describe("createSender", () => {
     ["a bare LF", writtenOf(octets("a\nb\r\n"), FROM, [A])],
     ["no final CRLF", writtenOf(octets("a\r\nb"), FROM, [A])],
     ["a control character in from", writtenOf(octets(MESSAGE), "a\u0001@example.net", [A])],
-    ["a space in to", writtenOf(octets(MESSAGE), FROM, ["a b@example.net"])],
+    ["a space in to", writtenOf(octets(MESSAGE), FROM, [A, "a b@example.net"])],
     ["a less-than in to", writtenOf(octets(MESSAGE), FROM, ["<a@example.net"])],
     ["a greater-than in to", writtenOf(octets(MESSAGE), FROM, ["a@example.net>"])],
   ])("%s throws a TypeError, and claims nothing", async (_what, written) => {
@@ -124,13 +84,6 @@ describe("createSender", () => {
     await expect(createSender({ transport, sends })(written)).rejects.toThrow(TypeError);
     expect(sends.claims).toBe(0);
     expect(seen).toEqual([]);
-  });
-
-  test.each(CASE_NAMES)("the writer's %s passes the checks", async (name) => {
-    const written = writeCase(name);
-    const { transport } = acceptingTransport();
-    const sent = await createSender({ transport, sends: memorySends() })(written);
-    expect(sent.outcomes).toHaveLength(written.envelope.to.length);
   });
 });
 

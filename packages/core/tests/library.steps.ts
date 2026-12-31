@@ -241,13 +241,20 @@ describeFeature(feature, ({ Scenario }) => {
       });
 
       When(
-        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and an attachment with a long non-ASCII filename, and then writes it again",
+        "the developer writes a message with a non-ASCII sender, a text and an HTML part, and two attachments, one with a long non-ASCII filename, and then writes it again",
         async () => {
           const compose = mail.compose({
             from: { name: "José Núñez", addr: { local: "jose", domain: "example.es" } },
             to: [mary],
             subject,
-            attachments: [{ filename, type: "application/pdf", content: new Uint8Array(3000) }],
+            attachments: [
+              { filename, type: "application/pdf", content: new Uint8Array(3000) },
+              {
+                filename: "data.bin",
+                type: "application/octet-stream",
+                content: new Uint8Array(20),
+              },
+            ],
           });
           const content = { doc: [{ p: ["Hola María,"] }, { p: ["¿Nos vemos en el café?"] }] };
           const written = compose(content);
@@ -257,7 +264,7 @@ describeFeature(feature, ({ Scenario }) => {
       );
 
       Then(
-        "each reader reads the sender, the subject, both parts and the attachment exactly as written, and a Message-ID at rafters.studio that the second message does not share",
+        "each reader reads the sender, the subject, both parts and both attachments exactly as written, and a Message-ID at rafters.studio that the second message does not share",
         () => {
           const html =
             `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${subject}</title></head>` +
@@ -269,7 +276,10 @@ describeFeature(feature, ({ Scenario }) => {
             expect(read.textBeforeHtml, reader).toBe(true);
             expect(read.text, reader).toBe("Hola María,\n\n¿Nos vemos en el café?\n");
             expect(read.html, reader).toBe(html);
-            expect(read.attachments, reader).toEqual([{ filename, size: 3000 }]);
+            expect(read.attachments, reader).toEqual([
+              { filename, size: 3000 },
+              { filename: "data.bin", size: 20 },
+            ]);
             expect(read.messageId, reader).toBe(ids[0]);
           }
           expect(ids[0]).toMatch(/@rafters\.studio$/);
@@ -283,9 +293,14 @@ describeFeature(feature, ({ Scenario }) => {
     let parents: ReturnType<typeof parent>[];
     let reads: Reads[];
 
-    Given("the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To", () => {
-      parents = [parent("a2-1"), parent("a2-2")];
-    });
+    Given(
+      "the parents a2-1 and a2-2 of RFC 5322 A.2, the second with a Reply-To that names two people",
+      () => {
+        const second = parent("a2-2");
+        const jb = { ...jane, name: 'Jane "JB" Brown' };
+        parents = [parent("a2-1"), { ...second, replyTo: [...(second.replyTo ?? []), jb] }];
+      },
+    );
 
     When("a developer replies to each with replyTo", async () => {
       const [first, second] = parents.map((p) => testMail().replyTo(p));
@@ -323,6 +338,7 @@ describeFeature(feature, ({ Scenario }) => {
         for (const [reader, read] of Object.entries(third ?? {})) {
           expect(read.to, reader).toEqual([
             { name: "Mary Smith: Personal Account", address: "smith@home.example" },
+            { name: 'Jane "JB" Brown', address: "j-brown@other.example" },
           ]);
           // The parent's subject is already "Re: Saying Hello".
           expect(read.subject, reader).toBe("Re: Saying Hello");
@@ -349,41 +365,54 @@ describeFeature(feature, ({ Scenario }) => {
     );
   });
 
-  Scenario("A reply to all copies everyone once", ({ Given, When, Then }) => {
-    const ann = { name: "Ann", addr: { local: "ann", domain: "example.org" } };
-    const bob = { addr: { local: "bob", domain: "example.org" } };
-    let p: Parameters<ReturnType<typeof createMail>["replyTo"]>[0];
-    let reads: Reads;
+  Scenario(
+    "A reply to all copies everyone once, and a plain reply copies nobody",
+    ({ Given, When, Then }) => {
+      const ann = { name: "Ann", addr: { local: "ann", domain: "example.org" } };
+      const bob = { addr: { local: "bob", domain: "example.org" } };
+      const carol = { addr: { local: "carol", domain: "example.org" } };
+      const dan = { addr: { local: "dan", domain: "example.org" } };
+      let p: Parameters<ReturnType<typeof createMail>["replyTo"]>[0];
+      let reads: Reads;
+      let plain: Written;
 
-    Given(
-      "a parent with several recipients, one of them named twice and one of them the person replying",
-      () => {
-        p = {
-          from: [john],
-          to: [mary, ann, bob],
-          cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }],
-          doc: hello,
-        };
-      },
-    );
+      Given(
+        "a parent with several recipients, one of them named twice and one of them the person replying",
+        () => {
+          p = {
+            from: [john],
+            to: [mary, ann, { group: "Friends", members: [bob, carol] }],
+            cc: [{ addr: { local: "ann", domain: "EXAMPLE.org" } }, dan],
+            doc: hello,
+          };
+        },
+      );
 
-    When("that person replies to all with replyTo", async () => {
-      reads = await readBack(testMail().replyTo(p)({ from: mary, all: true, doc: hello }).bytes);
-    });
+      When("that person replies to all with replyTo, and then to the sender alone", async () => {
+        const reply = testMail().replyTo(p);
+        reads = await readBack(reply({ from: mary, all: true, doc: hello }).bytes);
+        plain = reply({ from: mary, doc: hello });
+      });
 
-    Then(
-      "the reply goes to the sender and copies every other recipient once, and never the person replying",
-      () => {
-        for (const [reader, read] of Object.entries(reads)) {
-          expect(read.to, reader).toEqual([{ name: "John Doe", address: "jdoe@machine.example" }]);
-          expect(read.cc, reader).toEqual([
-            { name: "Ann", address: "ann@example.org" },
-            { name: "", address: "bob@example.org" },
-          ]);
-        }
-      },
-    );
-  });
+      Then(
+        "the first goes to the sender and copies every other recipient once, and never the person replying, and the second goes to the sender alone",
+        () => {
+          for (const [reader, read] of Object.entries(reads)) {
+            expect(read.to, reader).toEqual([
+              { name: "John Doe", address: "jdoe@machine.example" },
+            ]);
+            expect(read.cc, reader).toEqual([
+              { name: "Ann", address: "ann@example.org" },
+              { name: "", address: "bob@example.org" },
+              { name: "", address: "carol@example.org" },
+              { name: "", address: "dan@example.org" },
+            ]);
+          }
+          expect(plain.envelope.to).toEqual(["jdoe@machine.example"]);
+        },
+      );
+    },
+  );
 
   Scenario("A blind copy is reached and never shown", ({ Given, When, Then }) => {
     let mail: ReturnType<typeof createMail>;
@@ -465,24 +494,27 @@ describeFeature(feature, ({ Scenario }) => {
   Scenario("A forward shows the original in full", ({ Given, When, Then }) => {
     let p: ReturnType<typeof parent>;
     let written: Written;
+    let without: Written;
     let reads: Reads;
 
     Given("the parent a2-1 with an attachment", () => {
       p = parent("a2-1-att");
     });
 
-    When("a developer forwards it with forward, attaching the original", async () => {
-      written = testMail().forward(p)({
-        from: mary,
-        to: [jane],
-        doc: [{ p: ["Forwarding this along."] }],
-        attach: true,
-      });
-      reads = await readBack(written.bytes);
-    });
+    When(
+      "a developer forwards it with forward, attaching the original, and then without attaching it",
+      async () => {
+        const forward = testMail().forward(p);
+        const doc = [{ p: ["Forwarding this along."] }];
+        const input = { from: mary, to: [jane], cc: [john], bcc: [sean], doc };
+        written = forward({ ...input, attach: true });
+        without = forward(input);
+        reads = await readBack(written.bytes);
+      },
+    );
 
     Then(
-      "each reader shows the original's header block and words unquoted, and reads its attachment, and the written message holds the original attached byte for byte",
+      "each reader shows the original's header block and words unquoted, and reads its attachment, and the original is attached byte for byte to the first message and not to the second, and both go to everyone the developer named",
       () => {
         const block = [
           "---------- Forwarded message ---------",
@@ -511,6 +543,13 @@ describeFeature(feature, ({ Scenario }) => {
         expect(start).toBeGreaterThan(head.length);
         const attached = message.slice(start, message.indexOf("\r\n--=_mail_", start));
         expect(Buffer.from(attached, "latin1")).toEqual(Buffer.from(p.raw ?? []));
+        expect(text(without)).not.toContain("message/rfc822");
+        for (const { envelope } of [written, without])
+          expect(envelope.to).toEqual([
+            "j-brown@other.example",
+            "jdoe@machine.example",
+            "sean@rafters.studio",
+          ]);
       },
     );
   });

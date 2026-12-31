@@ -61,8 +61,8 @@ INSERT INTO addresses (local, domain, mailbox, enabled, mask_shown, mask_label, 
 /** The receiving tables, empty. */
 export const receivingTables = () => database("0001_receiving");
 
-/** A mailbox namespace that records each ping by the name it was reached by, throwing when told to. */
-function mailboxes(fail = false) {
+/** A mailbox namespace that records each ping by the name it was reached by, and then throws. */
+function mailboxes() {
   const pinged: unknown[] = [];
   const ns = {
     idFromName: (name: string) => name,
@@ -71,7 +71,7 @@ function mailboxes(fail = false) {
     get: (id: unknown) => ({
       ping: async () => {
         pinged.push(id);
-        if (fail) throw new Error("no answer");
+        throw new Error("no answer");
       },
     }),
   };

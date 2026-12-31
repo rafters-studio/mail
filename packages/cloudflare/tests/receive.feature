@@ -3,7 +3,7 @@ Feature: Mail is received and sent
   @criterion-2
   Scenario: Mail sent to a person's address is received and kept once
     Given the receiving Worker with the seed directory
-    When Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, and one whose header cannot be read
+    When Cloudflare Email Routing hands it a message for a person's address, twice, one with an empty envelope sender, one whose header cannot be read, and one that the directory and then storage fail to take until the fifth time
     Then the person's mailbox holds each message once, byte for byte, and nothing is rejected
 
   @criterion-4
@@ -13,10 +13,10 @@ Feature: Mail is received and sent
     Then the message is accepted and nothing is kept
 
   @criterion-5
-  Scenario: Mail for no one is refused
-    Given the receiving Worker with the seed directory, where the domain has no catch-all
-    When Cloudflare Email Routing hands it a message for an address the directory does not hold
-    Then the Worker refuses it with "No such user here", and nothing is kept
+  Scenario: Mail for an address nobody has goes to the domain's catch-all, or is refused
+    Given the receiving Worker with the seed directory, where one domain has a catch-all and another has none
+    When Cloudflare Email Routing hands it a message for an address the directory does not hold, at each
+    Then the catch-all's mailbox holds the first, and the second is refused with "No such user here" and not kept
 
   @criterion-6
   Scenario: An operator writing the directory by SQL cannot break its rules

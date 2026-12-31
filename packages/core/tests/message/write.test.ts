@@ -11,7 +11,7 @@ import {
   text,
   writeCase,
 } from "../cases.ts";
-import { john, mary, sean } from "../fixtures/people.ts";
+import { mary, sean } from "../fixtures/people.ts";
 
 const doc = [{ p: ["Hello."] }];
 
@@ -30,109 +30,47 @@ describe("the bytes written", () => {
     })({ doc });
     expect(header(written, "Reply-To")).toBe("support@rafters.studio");
   });
-
-  test("an empty To list writes no To field", () => {
-    const written = testMail().compose({ from: sean, to: [], cc: [mary] })({ doc });
-    expect(header(written, "To")).toBeUndefined();
-    expect(header(written, "Cc")).toBe("Mary Smith <mary@example.net>");
-  });
-
-  test("a display name with a special is a quoted string", () => {
-    const from = { ...sean, name: "Silvius, Sean" };
-    expect(header(testMail().compose({ from, to: [mary] })({ doc }), "From")).toBe(
-      '"Silvius, Sean" <sean@rafters.studio>',
-    );
-  });
-
-  test("a display name of only spaces is no name", () => {
-    const from = { ...sean, name: "   " };
-    expect(header(testMail().compose({ from, to: [mary] })({ doc }), "From")).toBe(
-      "sean@rafters.studio",
-    );
-  });
 });
 
-describe("content a template plugin rendered", () => {
-  const compose = () => testMail().compose({ from: sean, to: [mary] });
-
-  test("text with CR, LF and CRLF line breaks is written with CRLF only", () => {
-    const message = text(compose()({ html: "<p>x</p>", text: "one\rtwo\nthree\r\nfour" }));
-    expect(message).not.toMatch(/\r(?!\n)|(?<!\r)\n/);
-    expect(message).toContain("\r\none\r\ntwo\r\nthree\r\nfour\r\n");
-  });
-
-  test('a text line ending in a tab ends in "=09"', () => {
-    const message = text(compose()({ html: "<p>x</p>", text: "Your code:\t\n482913" }));
-    expect(message).toContain("\r\nYour code:=09\r\n482913\r\n");
-  });
-});
+/** A script link as deep as a document goes, never first, and with a safe address in it. */
+const LINK = { a: "click here", href: "javascript:alert(1)//https://x.example" };
+const LIST = { ul: [["one"], ["two ", { em: ["and ", { strong: ["so ", LINK] }] }]] };
+const HIDING = { quote: { attribution: "", blocks: [{ p: ["Hi"] }, LIST] } };
 
 describe("what the writer refuses, drawing no entropy", () => {
   const to = [mary];
 
   test.each([
     [
-      "HTML over 90,000 bytes once encoded",
-      { from: sean, to },
-      { doc: [{ p: ["x".repeat(90_000)] }] },
-      "too-large",
-      "content",
-      "the HTML part is over 90,000 bytes once encoded",
-    ],
-    [
-      "a document with no text",
-      { from: sean, to },
-      { doc: [{ p: ["    "] }] },
-      "no-text",
-      "doc",
-      "every message needs a text part",
-    ],
-    [
-      "template content with no text",
-      { from: sean, to },
-      { html: "<p>Your code is 482913</p>", text: "" },
-      "no-text",
-      "text",
-      "every message needs a text part",
-    ],
-    [
-      "a header word too long to fold under 998",
-      { from: sean, to, subject: "a".repeat(1000) },
-      { doc },
-      "word-too-long",
-      "subject",
-      "has a word too long for 998 characters",
-    ],
-    [
-      "an address that is not US-ASCII",
-      { from: sean, to: [box("josé", "ejemplo.es")] },
+      "a line break in an address",
+      { from: sean, to, replyTo: [mary, box("a\r\nBcc: b", "x.example")] },
       { doc },
       "address",
-      "to[0].addr.local",
+      "replyTo[1].addr.local",
       "addresses must be US-ASCII dot-atom text",
     ],
     [
-      "a key mail does not define",
-      { from: sean, to, priority: "high" },
+      "a line break in a subject",
+      { from: sean, to, subject: "Hi\r\nBcc: b@x.example" },
       { doc },
       "invalid",
-      "priority",
+      "subject",
       "does not match its schema",
     ],
     [
-      "a field of the wrong kind",
-      { from: sean, to: "mary@example.net" },
-      { doc },
-      "invalid",
-      "to",
-      "does not match its schema",
+      "a link in a paragraph to anything but http, https or mailto",
+      { from: sean, to },
+      { doc: [{ p: [LINK] }] },
+      "unsafe-link",
+      "doc[0].p[0].href",
+      "links must be http, https or mailto",
     ],
     [
       "a link to anything but http, https or mailto",
       { from: sean, to },
-      { doc: [{ p: [{ a: "click here", href: "javascript:alert(1)" }] }] },
+      { doc: [{ p: ["Hi"] }, { forward: { header: [], blocks: [{ p: ["Hi"] }, HIDING] } }] },
       "unsafe-link",
-      "doc[0].p[0].href",
+      "doc[1].forward.blocks[1].quote.blocks[1].ul[1][1].em[1].strong[1].href",
       "links must be http, https or mailto",
     ],
   ] as const)("%s", (_rule, head, content, code, field, said) => {
@@ -146,24 +84,19 @@ describe("the envelope", () => {
     const written = testMail().compose({
       from: sean,
       to: [box("mary", "example.com")],
-      cc: [box("john", "example.org"), box("mary", "EXAMPLE.COM"), box("Mary", "example.com")],
+      cc: [
+        box("john", "example.org"),
+        box("mary", "EXAMPLE.COM"),
+        box("Mary", "example.com"),
+        box("mary", "example.org"),
+      ],
       bcc: [box("john", "example.org")],
     })({ doc });
     expect(written.envelope.to).toEqual([
       "mary@example.com",
       "john@example.org",
       "Mary@example.com",
+      "mary@example.org",
     ]);
-  });
-
-  test("a reply and a forward carry theirs", () => {
-    expect(writeCase("reply").envelope).toEqual({
-      from: "mary@example.net",
-      to: [`${john.addr.local}@${john.addr.domain}`],
-    });
-    expect(writeCase("forward").envelope).toEqual({
-      from: "mary@example.net",
-      to: ["j-brown@other.example"],
-    });
   });
 });

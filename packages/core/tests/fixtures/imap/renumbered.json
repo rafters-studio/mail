@@ -1,0 +1,84 @@
+[
+  {
+    "client": "",
+    "server": "* OK [CAPABILITY IMAP4rev1 LITERAL+ IDLE UIDPLUS UNSELECT] IMAP4rev1 ready\r\n"
+  },
+  {
+    "client": "J1 LOGIN sean@rafters.studio \"pa ss\\\"word\"\r\n",
+    "server": "J1 OK [CAPABILITY IMAP4rev1 LITERAL+ IDLE UIDPLUS UNSELECT] LOGIN completed\r\n"
+  },
+  {
+    "client": "J2 SELECT INBOX\r\n",
+    "server": "* 6 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft \\*)] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 7] next UID\r\nJ2 OK [READ-WRITE] SELECT completed\r\n"
+  },
+  {
+    "client": "",
+    "server": "",
+    "change": "idle"
+  },
+  {
+    "client": "J3 SEARCH ALL\r\n",
+    "server": "* SEARCH 1 2 3 4 5 6\r\nJ3 OK SEARCH completed\r\n"
+  },
+  {
+    "client": "J4 STORE 1,4:5 +FLAGS.SILENT (\\Deleted)\r\n",
+    "server": "J4 OK STORE completed\r\n"
+  },
+  {
+    "client": "J5 EXPUNGE\r\n",
+    "server": "* 3 EXPUNGE\r\n* 1 FETCH (FLAGS (\\Flagged \\Deleted))\r\n* 6 EXISTS\r\n* 1 EXPUNGE\r\n* 2 EXPUNGE\r\n* 2 EXPUNGE\r\nJ5 OK EXPUNGE completed\r\n"
+  },
+  {
+    "client": "J6 SEARCH ALL\r\n",
+    "server": "* SEARCH 1 2 3\r\nJ6 OK SEARCH completed\r\n"
+  },
+  {
+    "client": "",
+    "server": "",
+    "change": "flag-2"
+  },
+  {
+    "client": "J7 STORE 3 +FLAGS.SILENT (\\Seen)\r\n",
+    "server": "J7 OK STORE completed\r\n"
+  },
+  {
+    "client": "J8 UID SEARCH ALL\r\n",
+    "server": "* 1 FETCH (FLAGS ($Other))\r\n* SEARCH 2 6 7\r\nJ8 OK UID SEARCH completed\r\n"
+  },
+  {
+    "client": "J9 FETCH * (UID)\r\n",
+    "server": "* 3 FETCH (UID 7)\r\nJ9 OK FETCH completed\r\n"
+  },
+  {
+    "client": "J10 UID STORE 7:* +FLAGS (\\Deleted)\r\n",
+    "server": "* 3 FETCH (UID 7 FLAGS (\\Seen \\Deleted))\r\nJ10 OK UID STORE completed\r\n"
+  },
+  {
+    "client": "J11 UNSELECT\r\n",
+    "server": "J11 OK UNSELECT completed\r\n"
+  },
+  {
+    "client": "J12 EXAMINE INBOX\r\n",
+    "server": "* 3 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS ()] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 8] next UID\r\nJ12 OK [READ-ONLY] EXAMINE completed\r\n"
+  },
+  {
+    "client": "J13 CLOSE\r\n",
+    "server": "J13 OK CLOSE completed\r\n"
+  },
+  {
+    "client": "J14 SELECT INBOX\r\n",
+    "server": "* 3 EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft \\*)] flags\r\n* OK [UNSEEN 1] first unseen\r\n* OK [UIDVALIDITY 1772470800] UIDs valid\r\n* OK [UIDNEXT 8] next UID\r\nJ14 OK [READ-WRITE] SELECT completed\r\n"
+  },
+  {
+    "client": "J15 SELECT Nope\r\n",
+    "server": "J15 NO [NONEXISTENT] no such mailbox\r\n"
+  },
+  {
+    "client": "J16 EXPUNGE\r\n",
+    "server": "J16 BAD EXPUNGE not allowed now\r\n"
+  },
+  {
+    "client": "J17 LOGOUT\r\n",
+    "server": "* BYE logging out\r\nJ17 OK LOGOUT completed\r\n"
+  }
+]

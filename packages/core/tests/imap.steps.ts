@@ -1,5 +1,6 @@
 // What a mail app does over IMAP (imap.feature), against createImapSession and the goldens of
-// research 01a19b9a, which were checked against a real client, Python's imaplib.
+// research 01a19b9a, which were checked against a real client, Python's imaplib, and one written from
+// RFC 3501.
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect } from "vite-plus/test";
 import { type Entry, golden, record, scriptOf } from "./imap/record.ts";
@@ -30,10 +31,10 @@ describeFeature(FEATURE, ({ Scenario }) => {
   Scenario(
     "A mail app works through a whole session, however its bytes arrive",
     ({ Given, When, Then }) => {
-      const names = ["transcript", "headers", "vanish"];
+      const names = ["transcript", "headers", "vanish", "renumbered"];
 
       Given(
-        "mail's IMAP session, and the client steps of the transcript, headers and vanish goldens",
+        "mail's IMAP session, and the client steps of the transcript, headers, vanish and renumbered goldens",
         () => {
           for (const name of names) expect(golden(name).length).toBeGreaterThan(1);
         },

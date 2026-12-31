@@ -5,36 +5,35 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { expect, vi } from "vite-plus/test";
 import { binary } from "../../core/src/read/index.ts";
 import { clock } from "./clock.ts";
-import { gate, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
+import { gate, login, MAILBOX, UpgradeResponse, USER } from "./imap-world.ts";
 import { submitWorld } from "./submit-world.ts";
-
-// Each login derives a key.
-vi.setConfig({ testTimeout: 60_000 });
 
 type World = ReturnType<typeof submitWorld>;
 type Client = Awaited<ReturnType<World["connect"]>>;
 
 const T = Date.parse("2026-11-02T12:00:00.000Z");
 const OK = "250 Ok\r\n";
-const HEAD = `From: ${USER}\r\nSubject: Hi\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\n`;
+const HEAD = `From: ${USER}\r\nSubject: Hi\r\n\tthere\r\nDate: Mon, 2 Mar 2026 17:00:00 +0000\r\n\r\n`;
 const MESSAGE = `${HEAD}body\r\n`;
 const ENVELOPE = (to: string[]) =>
   `MAIL FROM:<${USER}>\r\n${to.map((address) => `RCPT TO:<${address}>\r\n`).join("")}DATA\r\n`;
 
 /** One whole send on a logged-in connection, and the reply to its message. */
-async function send(client: Client, to: string[]): Promise<string> {
+async function send(client: Client, to: string[], message = MESSAGE): Promise<string> {
   await client.frame(ENVELOPE(to));
   const before = client.text().length;
-  await client.frame(`${MESSAGE}.\r\n`);
+  await client.frame(`${message}.\r\n`);
   return client.text(before);
 }
 
-/** A world whose provider answers by the recipient's name: refused for good, no answer, or accepted. */
+/** A world whose provider answers by the recipient's name: refused for good or the first time, no answer, or accepted. */
 function named(): World {
   const w = submitWorld();
   w.email.answer = (to) => {
     if (to.startsWith("refused@")) return { code: "E_RECIPIENT_SUPPRESSED", message: "no" };
     if (to.startsWith("lost@")) return new Error("connection lost");
+    if (to.startsWith("later@") && w.handed.filter((message) => message.to === to).length === 1)
+      return { code: "E_RATE_LIMIT_EXCEEDED", message: "later" };
     return { messageId: `cf-${to}` };
   };
   return w;
@@ -68,24 +67,28 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       client = await w.loggedIn();
     });
 
-    When("they send a message and one recipient is refused", async () => {
-      expect(await send(client, ["a@x.example", "refused@x.example"])).toBe(OK);
+    When("they send two messages and one recipient is refused each time", async () => {
+      const to = ["a@x.example", "refused@x.example"];
+      expect(await send(client, to)).toBe(OK);
+      expect(await send(client, to, `${HEAD}another\r\n`)).toBe(OK);
     });
 
-    Then("a notice naming that recipient arrives in their mailbox", async () => {
-      expect(await w.uids(MAILBOX)).toBe(1);
-      const [notice] = notices(w);
-      expect(notice).toContain("Subject: Not delivered: Hi");
-      expect(notice).toContain("refused@x.example");
-      expect(notice).not.toContain("a@x.example");
+    Then("a notice of each, naming that recipient, arrives in their mailbox", async () => {
+      expect(await w.uids(MAILBOX)).toBe(2);
+      for (const notice of notices(w)) {
+        expect(notice).toContain("Subject: Not delivered: Hi there");
+        expect(notice).toContain("refused@x.example");
+        expect(notice).not.toContain("a@x.example");
+      }
     });
   });
 
   Scenario("Mail keeps what a person sent", ({ Given, When, Then }) => {
     let w: World;
 
-    Given("a person's mailbox and their mail app", () => {
+    Given("a person who has sent a message before, and their mail app", async () => {
       w = submitWorld();
+      await send(await w.loggedIn(), ["a@x.example"], `${HEAD}earlier\r\n`);
     });
 
     When(
@@ -107,21 +110,22 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       },
     );
 
-    Then("the person's Sent holds one copy of what was sent", async () => {
-      expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
-      const [kept] = [...w.blobs.values()];
-      expect(binary(kept ?? new Uint8Array())).toContain(MESSAGE);
-      expect(w.handed).toHaveLength(1);
+    Then("the person's Sent holds one copy of each message", async () => {
+      expect(await w.uids(`${MAILBOX}/Sent`)).toBe(2);
+      expect([...w.blobs.values()].map(binary).filter((m) => m.includes(MESSAGE))).toHaveLength(1);
+      expect(w.handed).toHaveLength(2);
+      // The stopped object's copy was never there to read, so nothing told Sent of it.
+      expect(w.pings).toEqual([`name:${MAILBOX}/Sent`, `name:${MAILBOX}/Sent`]);
     });
   });
 
   Scenario("A retry is answered from the send log", ({ Given, When, Then }) => {
-    const to = ["lost@x.example", "a@x.example", "refused@x.example"];
+    const to = ["lost@x.example", "a@x.example", "refused@x.example", "later@x.example"];
     let w: World;
-    let again: string;
+    let again: string[];
 
     Given(
-      "a message already sent once, its recipients held as accepted, refused for good and unknown",
+      "a message already sent once, its recipients held as accepted, refused for good, refused for now and unknown",
       async () => {
         clock.set(T);
         w = named();
@@ -131,22 +135,23 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       },
     );
 
-    When("the mail app sends the same bytes again", async () => {
-      again = await send(await w.loggedIn(), to);
+    When("the mail app sends the same bytes again, and then once more", async () => {
+      again = [await send(await w.loggedIn(), to), await send(await w.loggedIn(), to)];
     });
 
     Then(
-      "each recipient is answered from what the send log holds, none already reached is sent to, and their Sent holds one copy",
+      "only the one refused for now is sent to again, the others are answered from what the send log holds, their Sent holds one copy, and each new set of failures is told once",
       async () => {
-        expect(again).toBe(OK);
-        expect(w.handed.map((message) => message.to)).toEqual(to);
+        expect(again).toEqual([OK, OK]);
+        expect(w.handed.map((message) => message.to)).toEqual([...to, "later@x.example"]);
         expect(await w.uids(`${MAILBOX}/Sent`)).toBe(1);
         const stored = [...w.blobs.keys()].filter((key) => key.startsWith(`${MAILBOX}/Sent/`));
         expect(stored).toHaveLength(1);
-        // The retry's notice names the same failures, so it is the same message in the mailbox.
-        expect(await w.uids(MAILBOX)).toBe(1);
+        // The first retry reaches one more, so its notice is another message; the second names the
+        // same failures again, so its notice is the same one.
+        expect(await w.uids(MAILBOX)).toBe(2);
         for (const notice of notices(w)) {
-          expect(notice).toContain("refused@x.example");
+          expect(notice).toContain("- lost@x.example\r\n- refused@x.example\r\n");
           expect(notice).toContain("lost@x.example: may not have gone");
           expect(notice).not.toContain("a@x.example");
         }
@@ -164,8 +169,15 @@ describeFeature(SUBMIT, ({ Scenario, BeforeEachScenario, AfterEachScenario }) =>
       w = submitWorld();
       client = await w.connect(true);
       expect(client.response.status).toBe(101);
-      await client.frame(`AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`);
+      expect(client.text()).toBe("220 smtp.example ESMTP\r\n");
+      const auth = `AUTH PLAIN ${btoa(`\0${USER}\0correct horse`)}\r\n`;
+      // The first try finds the login service down, which lets nobody in.
+      login.mockRejectedValueOnce(new Error("the login service is down"));
+      await client.frame(auth);
+      expect(client.text().split("\r\n").at(-2)).toMatch(/^454 /);
+      await client.frame(auth);
       expect(client.text().endsWith("235 Ok\r\n")).toBe(true);
+      expect(login).toHaveBeenLastCalledWith(USER, "correct horse", "203.0.113.9");
     });
 
     When("the app sends a message and pauses 12 seconds partway through its data", async () => {

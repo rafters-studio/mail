@@ -18,7 +18,7 @@ import {
 import { clock } from "./clock.ts";
 import { heldDeadline } from "./deadline.ts";
 
-export const migration = (name: string) =>
+const migration = (name: string) =>
   readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
 const MAX_PARAMETERS = 100;
 const MAX_VALUE = 2 * 1024 * 1024;
@@ -270,7 +270,7 @@ export function box(
   return { ...d, object, state, env, blobs, told, hold, deliver, rows, uids };
 }
 
-export const DATE = "Mon, 2 Mar 2026 17:00:00 +0000";
+const DATE = "Mon, 2 Mar 2026 17:00:00 +0000";
 /** A message of its own bytes; with an id it carries that Message-ID, and with null for its date no Date. */
 export function mail(
   messageId: string | null = null,
